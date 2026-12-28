@@ -1,0 +1,1993 @@
+openapi: 3.0.3
+info:
+  title: PairFit API
+  version: 1.0.0
+  description: 'カップル向けダイエットアプリ「PairFit」のバックエンド API 仕様書（OpenAPI 3.0）。
+
+
+    ふたりだけで使い、他人との比較や SNS への公開はない iPhone アプリの API を定義する。
+
+    開発中は AWS API Gateway のモック統合（openapi/apigw-mock.yaml）が、本書の example をそのままレスポンスとして返す。
+
+
+    ## プライバシーのルール
+
+    - ホーム（GET /v1/home/summary）とパートナー情報（GET /v1/pair）では、生体重（kg）と BMI を返さない。体型ステージ（1〜10）と差分（体重変化・距離）だけを返す。
+
+    - 生体重・BMI は本人向けの API（GET /v1/me、GET /v1/weights）だけで返す。
+
+    - 距離は手動加算せず、実測の散歩記録だけを反映する。
+
+
+    ## 認証
+
+    - Amazon Cognito（Sign in with Apple）が発行した JWT を Authorization: Bearer <JWT> ヘッダで送る。
+
+    - 開発中のモック API は JWT を検証せず、常に example のダミーデータを返す。
+
+
+    ## 写真・動画
+
+    - スポットの写真・動画は POST /v1/media/presigned-upload で発行した S3 署名付き PUT URL へ iPhone から直接アップロードする。
+
+    - 閲覧は CloudFront の署名付き URL（各スポットの media[].url）で行う。
+
+    '
+servers:
+- url: https://{apiId}.execute-api.{region}.amazonaws.com/dev
+  description: 開発用モック API（AWS API Gateway）
+  variables:
+    apiId:
+      default: xxxxxxxxxx
+    region:
+      default: ap-northeast-1
+- url: http://127.0.0.1:4010
+  description: ローカルモック（Prism）
+security:
+- cognitoJwt: []
+tags:
+- name: 認証・プロフィール
+  description: Users テーブル。S-00a 起動画面・S-00c 初回登録・S-05/S-06 プロフィール・S-07 データ管理・S-08 居住エリア選択で使う。
+- name: ペア連携
+  description: Pairs テーブル。S-00b 初回利用・S-06 プロフィール（展開）のパートナー連携で使う。
+- name: ホーム集計
+  description: S-01 ホーム画面のふたり比較と旅チャレンジミニマップで使う。
+- name: 体重記録
+  description: WeightLogs テーブル。S-03 記録・S-04 体重記録シートで使う。
+- name: 散歩セッション
+  description: WalkSessions テーブル。S-02a 散歩・S-02d 過去の散歩一覧・S-02f 散歩の記録サマリーで使う。
+- name: スポット・メディア
+  description: Spots テーブルと S3 / CloudFront。S-02a 散歩・S-02c スポット詳細シートで使う。
+- name: 旅チャレンジ
+  description: TravelChallenges テーブル。S-01 ホームのミニマップ・S-02b 散歩（旅チャレンジ）で使う。
+paths:
+  /v1/me:
+    get:
+      tags:
+      - 認証・プロフィール
+      operationId: getMe
+      summary: 自分のプロフィール・ペア状態・体型ステージを取得する
+      description: 'S-00a 起動画面の遷移先判定（profile_registered）、S-05 プロフィール（BMI・体型ステージ）、S-06 プロフィール展開（現在の体重・目標体重・パートナー連携）、S-07 データ管理の表示に使う。
+
+        本人の情報なので、現在の体重・目標体重・BMI を返す。
+
+        '
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+              example:
+                user_id: usr_01J8ZK3M9Q
+                profile_registered: true
+                name: まさと
+                gender: male
+                height_cm: 165
+                color_code: '#3A668C'
+                area: 東京都
+                target_weight_kg: 58.0
+                current_weight_kg: 62.0
+                bmi: 22.8
+                body_stage: 7
+                pair_status: paired
+                pair_id: pair_01J8ZK5T2A
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: プロフィール未登録（S-00a から S-00b 初回利用へ進む）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: PROFILE_NOT_FOUND
+                message: プロフィールがまだ登録されていません。
+    put:
+      tags:
+      - 認証・プロフィール
+      operationId: putMe
+      summary: 初期プロフィール登録・データ管理の基本情報更新
+      description: 'S-00c 初回登録と S-07 データ管理の保存に使う。送った項目だけを更新する。
+
+        初回登録では current_weight_kg を当日の体重記録（WeightLogs）として保存し、target_weight_kg を目標体重として保存する。
+
+        color_code を省略した場合は、性別ごとの初期値（女性 #C25934、男性 #3A668C、その他 #3D6E5E）を設定する。
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeUpdate'
+            example:
+              name: まさと
+              gender: male
+              height_cm: 165
+              color_code: '#3A668C'
+              area: 東京都
+              current_weight_kg: 62.0
+              target_weight_kg: 58.0
+      responses:
+        '200':
+          description: 登録・更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+              example:
+                user_id: usr_01J8ZK3M9Q
+                profile_registered: true
+                name: まさと
+                gender: male
+                height_cm: 165
+                color_code: '#3A668C'
+                area: 東京都
+                target_weight_kg: 58.0
+                current_weight_kg: 62.0
+                bmi: 22.8
+                body_stage: 7
+                pair_status: none
+                pair_id: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/me/data:
+    delete:
+      tags:
+      - 認証・プロフィール
+      operationId: resetMyData
+      summary: データ管理画面の記録をリセットする
+      description: 'S-07 データ管理の「旅チャレンジの記録」リセット（確認付き）に使う。
+
+        自分の体重記録（WeightLogs）・散歩記録（WalkSessions）を削除し、旅チャレンジ（TravelChallenges）の進捗を 0 に戻す。
+
+        プロフィール（ユーザー名・性別・身長・イメージカラー・居住エリア）とペア連携は残す。
+
+        '
+      responses:
+        '200':
+          description: リセット成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResetResult'
+              example:
+                reset: true
+                deleted_weight_logs: 42
+                deleted_walk_sessions: 18
+                travel_challenges_reset: true
+                reset_at: '2026-12-28T17:00:00+09:00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/pair:
+    get:
+      tags:
+      - ペア連携
+      operationId: getPair
+      summary: ペア情報とパートナーのプロフィール・最新状態を取得する
+      description: 'S-06 プロフィール展開のパートナー連携の表示に使う。
+
+        パートナーの生体重・BMI は返さず、体型ステージ（1〜10）だけを返す。
+
+        '
+      responses:
+        '200':
+          description: 取得成功（未連携の場合は pair_status が none）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pair'
+              example:
+                pair_status: paired
+                pair_id: pair_01J8ZK5T2A
+                created_at: '2026-11-01T20:15:00+09:00'
+                partner:
+                  user_id: usr_01J8ZK4P7B
+                  name: パートナー
+                  gender: female
+                  color_code: '#C25934'
+                  area: 神奈川県
+                  body_stage: 7
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      tags:
+      - ペア連携
+      operationId: deletePair
+      summary: ペアを解除する
+      description: S-06 プロフィール展開のパートナー連携から、ふたりの紐付けを解除する。
+      responses:
+        '200':
+          description: 解除成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - pair_status
+                properties:
+                  pair_status:
+                    $ref: '#/components/schemas/PairStatus'
+              example:
+                pair_status: none
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: ペア連携がない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: PAIR_NOT_FOUND
+                message: ペア連携がありません。
+  /v1/pair/invite:
+    post:
+      tags:
+      - ペア連携
+      operationId: createPairInvite
+      summary: 招待コードを発行する
+      description: パートナーに渡す招待コードを発行する。すでに発行済みで未使用のコードがあれば、そのコードを返す。
+      responses:
+        '201':
+          description: 発行成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairInvite'
+              example:
+                invite_code: PF-7K2M9Q
+                pair_id: pair_01J8ZK5T2A
+                expires_at: '2027-01-04T17:00:00+09:00'
+        '400':
+          description: すでにペア連携済み
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ALREADY_PAIRED
+                message: すでにパートナーと連携しています。
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/pair/join:
+    post:
+      tags:
+      - ペア連携
+      operationId: joinPair
+      summary: 招待コードでペア連携する
+      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - invite_code
+              properties:
+                invite_code:
+                  type: string
+                  description: パートナーが発行した招待コード
+                  example: PF-7K2M9Q
+            example:
+              invite_code: PF-7K2M9Q
+      responses:
+        '200':
+          description: 連携成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pair'
+              example:
+                pair_status: paired
+                pair_id: pair_01J8ZK5T2A
+                created_at: '2026-12-28T17:05:00+09:00'
+                partner:
+                  user_id: usr_01J8ZK4P7B
+                  name: パートナー
+                  gender: female
+                  color_code: '#C25934'
+                  area: 神奈川県
+                  body_stage: 7
+        '400':
+          description: 招待コードが無効・期限切れ、または自分のコード
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_INVITE_CODE
+                message: 招待コードが正しくないか、有効期限が切れています。
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 招待コードが見つからない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVITE_CODE_NOT_FOUND
+                message: 招待コードが見つかりません。
+  /v1/home/summary:
+    get:
+      tags:
+      - ホーム集計
+      operationId: getHomeSummary
+      summary: ホーム画面のふたり比較と旅チャレンジ概要を取得する
+      description: 'S-01 ホーム画面用。自分とパートナーの体型ステージ、期間ごとの体重差分・距離差分、リード差、2本折れ線グラフ用の時系列データ、表示中の旅チャレンジ概要を返す。
+
+        生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/Period'
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeSummary'
+              example:
+                period: week
+                period_start_date: '2026-12-21'
+                period_end_date: '2026-12-27'
+                me:
+                  user_id: usr_01J8ZK3M9Q
+                  name: あなた
+                  gender: male
+                  color_code: '#3A668C'
+                  body_stage: 2
+                  weight_change_kg: -0.6
+                  distance_km: 12.4
+                partner:
+                  user_id: usr_01J8ZK4P7B
+                  name: パートナー
+                  gender: female
+                  color_code: '#C25934'
+                  body_stage: 7
+                  weight_change_kg: -0.4
+                  distance_km: 9.8
+                lead:
+                  weight:
+                    leader: me
+                    diff_kg: 0.2
+                  distance:
+                    leader: me
+                    diff_km: 2.6
+                weight_series:
+                - date: '2026-12-21'
+                  me_change_kg: 0.0
+                  partner_change_kg: 0.0
+                - date: '2026-12-22'
+                  me_change_kg: -0.1
+                  partner_change_kg: -0.1
+                - date: '2026-12-23'
+                  me_change_kg: -0.2
+                  partner_change_kg: -0.1
+                - date: '2026-12-24'
+                  me_change_kg: -0.3
+                  partner_change_kg: -0.2
+                - date: '2026-12-25'
+                  me_change_kg: -0.4
+                  partner_change_kg: -0.3
+                - date: '2026-12-26'
+                  me_change_kg: -0.5
+                  partner_change_kg: -0.3
+                - date: '2026-12-27'
+                  me_change_kg: -0.6
+                  partner_change_kg: -0.4
+                distance_series:
+                - date: '2026-12-21'
+                  me_distance_km: 1.8
+                  partner_distance_km: 0.0
+                - date: '2026-12-22'
+                  me_distance_km: 3.6
+                  partner_distance_km: 3.2
+                - date: '2026-12-23'
+                  me_distance_km: 5.1
+                  partner_distance_km: 3.2
+                - date: '2026-12-24'
+                  me_distance_km: 6.9
+                  partner_distance_km: 5.5
+                - date: '2026-12-25'
+                  me_distance_km: 8.7
+                  partner_distance_km: 7.1
+                - date: '2026-12-26'
+                  me_distance_km: 10.2
+                  partner_distance_km: 8.4
+                - date: '2026-12-27'
+                  me_distance_km: 12.4
+                  partner_distance_km: 9.8
+                travel_challenge:
+                  course_id: kanto
+                  course_name: 関東一周
+                  displayed: true
+                  total_distance_km: 520.0
+                  me_total_distance_km: 18.4
+                  partner_total_distance_km: 31.2
+                  distance_diff_km: 12.8
+                  next_checkpoint:
+                    name: 横浜
+                    remaining_km: 16.2
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/weights:
+    get:
+      tags:
+      - 体重記録
+      operationId: listWeights
+      summary: 自分の体重の履歴・グラフデータを取得する
+      description: S-03 記録画面のグラフと履歴に使う。本人の記録なので生体重を返す。
+      parameters:
+      - $ref: '#/components/parameters/Period'
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeightHistory'
+              example:
+                period: month
+                latest_weight_kg: 62.0
+                change_kg: -1.4
+                target_weight_kg: 58.0
+                records:
+                - recorded_date: '2026-12-27'
+                  weight_kg: 62.0
+                  updated_at: '2026-12-27T07:10:00+09:00'
+                - recorded_date: '2026-12-20'
+                  weight_kg: 62.3
+                  updated_at: '2026-12-20T07:05:00+09:00'
+                - recorded_date: '2026-12-13'
+                  weight_kg: 62.8
+                  updated_at: '2026-12-13T07:02:00+09:00'
+                - recorded_date: '2026-12-06'
+                  weight_kg: 63.1
+                  updated_at: '2026-12-06T07:15:00+09:00'
+                - recorded_date: '2026-11-29'
+                  weight_kg: 63.4
+                  updated_at: '2026-11-29T07:08:00+09:00'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - 体重記録
+      operationId: saveWeight
+      summary: その日の体重を記録する（±0.1kg 単位）
+      description: S-04 体重記録シートの保存に使う。同じ日付の記録がすでにあれば上書きする。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeightInput'
+            example:
+              recorded_date: '2026-12-27'
+              weight_kg: 62.0
+      responses:
+        '201':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeightLog'
+              example:
+                recorded_date: '2026-12-27'
+                weight_kg: 62.0
+                updated_at: '2026-12-27T07:10:00+09:00'
+        '400':
+          description: 入力値が不正（0.1kg 単位でない等）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_WEIGHT
+                message: 体重は 0.1kg 単位で入力してください。
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/weights/{recorded_date}:
+    delete:
+      tags:
+      - 体重記録
+      operationId: deleteWeight
+      summary: 指定日の体重記録を削除する
+      description: S-03 記録画面の履歴から、指定日の体重記録を削除する。
+      parameters:
+      - name: recorded_date
+        in: path
+        required: true
+        description: 削除する記録日（YYYY-MM-DD）
+        schema:
+          type: string
+          format: date
+        example: '2026-12-20'
+      responses:
+        '204':
+          description: 削除成功（本文なし）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 指定日の記録がない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: WEIGHT_LOG_NOT_FOUND
+                message: 指定した日の体重記録が見つかりません。
+  /v1/walks:
+    get:
+      tags:
+      - 散歩セッション
+      operationId: listWalks
+      summary: 過去の散歩一覧を取得する
+      description: S-02d 過去の散歩一覧に使う。日付・コース名・距離・時間・スポット数・サムネイル写真（CloudFront 署名付き URL）を新しい順に返す。
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - walks
+                properties:
+                  walks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WalkSummary'
+              example:
+                walks:
+                - walk_id: walk_01J8ZM1A2B
+                  title: 皇居外苑〜丸の内
+                  started_at: '2026-12-27T06:40:00+09:00'
+                  ended_at: '2026-12-27T07:12:00+09:00'
+                  distance_m: 2460
+                  duration_sec: 1920
+                  spot_count: 1
+                  thumbnail_url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                - walk_id: walk_01J8ZL9X8Y
+                  title: 隅田川テラス夕暮れ散歩
+                  started_at: '2026-12-15T16:30:00+09:00'
+                  ended_at: '2026-12-15T17:11:00+09:00'
+                  distance_m: 3180
+                  duration_sec: 2460
+                  spot_count: 0
+                  thumbnail_url: null
+                - walk_id: walk_01J8ZK8W7V
+                  title: 代々木公園おさんぽ
+                  started_at: '2026-12-07T10:05:00+09:00'
+                  ended_at: '2026-12-07T10:29:00+09:00'
+                  distance_m: 1820
+                  duration_sec: 1440
+                  spot_count: 0
+                  thumbnail_url: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - 散歩セッション
+      operationId: saveWalk
+      summary: 散歩終了時の結果を保存する
+      description: 'S-02f 散歩の記録サマリーの保存に使う。距離・時間・開始/終了日時・ルート GeoJSON を保存する。
+
+        距離は CoreLocation で実測した値だけを受け付け、保存後に旅チャレンジの累計距離へ加算する。
+
+        散歩中に登録したスポットは spot_ids で紐づける。
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalkInput'
+            example:
+              title: 丸の内の散歩
+              started_at: '2026-12-27T06:40:00+09:00'
+              ended_at: '2026-12-27T07:03:00+09:00'
+              distance_m: 1890
+              duration_sec: 1380
+              route_geojson:
+                type: LineString
+                coordinates:
+                - - 139.7671
+                  - 35.6812
+                - - 139.7655
+                  - 35.6798
+                - - 139.7632
+                  - 35.6781
+                - - 139.7618
+                  - 35.6765
+              spot_ids:
+              - spot_01J8ZM2C3D
+      responses:
+        '201':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDetail'
+              example:
+                walk_id: walk_01J8ZM1A2B
+                title: 丸の内の散歩
+                started_at: '2026-12-27T06:40:00+09:00'
+                ended_at: '2026-12-27T07:03:00+09:00'
+                distance_m: 1890
+                duration_sec: 1380
+                average_pace_sec_per_km: 730
+                spot_count: 1
+                route_geojson:
+                  type: LineString
+                  coordinates:
+                  - - 139.7671
+                    - 35.6812
+                  - - 139.7655
+                    - 35.6798
+                  - - 139.7632
+                    - 35.6781
+                  - - 139.7618
+                    - 35.6765
+                spots:
+                - spot_id: spot_01J8ZM2C3D
+                  name: 川沿いのベンチ
+                  lat: 35.6798
+                  lng: 139.7655
+                  memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+                  created_by_user_id: usr_01J8ZK3M9Q
+                  walk_id: walk_01J8ZM1A2B
+                  created_at: '2026-12-27T06:58:00+09:00'
+                  media:
+                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                    media_type: photo
+                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/walks/{walk_id}:
+    get:
+      tags:
+      - 散歩セッション
+      operationId: getWalk
+      summary: 散歩詳細・GPS ルート・紐づくスポットを取得する
+      description: S-02f 散歩の記録サマリーと、S-02d 過去の散歩一覧からの詳細表示に使う。平均ペースは 1km あたりの秒数で返す（730 = 12分10秒/km）。
+      parameters:
+      - $ref: '#/components/parameters/WalkId'
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkDetail'
+              example:
+                walk_id: walk_01J8ZM1A2B
+                title: 丸の内の散歩
+                started_at: '2026-12-27T06:40:00+09:00'
+                ended_at: '2026-12-27T07:03:00+09:00'
+                distance_m: 1890
+                duration_sec: 1380
+                average_pace_sec_per_km: 730
+                spot_count: 1
+                route_geojson:
+                  type: LineString
+                  coordinates:
+                  - - 139.7671
+                    - 35.6812
+                  - - 139.7655
+                    - 35.6798
+                  - - 139.7632
+                    - 35.6781
+                  - - 139.7618
+                    - 35.6765
+                spots:
+                - spot_id: spot_01J8ZM2C3D
+                  name: 川沿いのベンチ
+                  lat: 35.6798
+                  lng: 139.7655
+                  memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+                  created_by_user_id: usr_01J8ZK3M9Q
+                  walk_id: walk_01J8ZM1A2B
+                  created_at: '2026-12-27T06:58:00+09:00'
+                  media:
+                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                    media_type: photo
+                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/WalkNotFound'
+    delete:
+      tags:
+      - 散歩セッション
+      operationId: deleteWalk
+      summary: 散歩記録を削除する
+      description: 指定した散歩記録を削除し、旅チャレンジの累計距離からその散歩の距離を差し引く。
+      parameters:
+      - $ref: '#/components/parameters/WalkId'
+      responses:
+        '204':
+          description: 削除成功（本文なし）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/WalkNotFound'
+  /v1/spots:
+    get:
+      tags:
+      - スポット・メディア
+      operationId: listSpots
+      summary: ふたりで登録したスポット一覧を取得する
+      description: S-02a 散歩画面の地図ピン表示に使う。写真・動画は CloudFront 署名付き URL 付きで返す。
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - spots
+                properties:
+                  spots:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Spot'
+              example:
+                spots:
+                - spot_id: spot_01J8ZM2C3D
+                  name: 川沿いのベンチ
+                  lat: 35.6798
+                  lng: 139.7655
+                  memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+                  created_by_user_id: usr_01J8ZK3M9Q
+                  walk_id: walk_01J8ZM1A2B
+                  created_at: '2026-12-27T06:58:00+09:00'
+                  media:
+                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                    media_type: photo
+                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
+                    media_type: photo
+                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                - spot_id: spot_01J8ZL3E4F
+                  name: 隅田川の桜並木
+                  lat: 35.7101
+                  lng: 139.8015
+                  memo: 春にふたりでお花見したい場所。
+                  created_by_user_id: usr_01J8ZK4P7B
+                  walk_id: walk_01J8ZL9X8Y
+                  created_at: '2026-12-15T16:52:00+09:00'
+                  media: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - スポット・メディア
+      operationId: createSpot
+      summary: スポットを登録する
+      description: S-02a 散歩画面のピン留めで使う。名称・緯度経度・メモと、S3 へアップロード済みの s3_key 配列を保存する。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpotInput'
+            example:
+              name: 川沿いのベンチ
+              lat: 35.6798
+              lng: 139.7655
+              memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+              walk_id: walk_01J8ZM1A2B
+              photo_s3_keys:
+              - spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+      responses:
+        '201':
+          description: 登録成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Spot'
+              example:
+                spot_id: spot_01J8ZM2C3D
+                name: 川沿いのベンチ
+                lat: 35.6798
+                lng: 139.7655
+                memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+                created_by_user_id: usr_01J8ZK3M9Q
+                walk_id: walk_01J8ZM1A2B
+                created_at: '2026-12-27T06:58:00+09:00'
+                media:
+                - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                  media_type: photo
+                  url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/spots/{spot_id}:
+    patch:
+      tags:
+      - スポット・メディア
+      operationId: updateSpot
+      summary: スポットの名前・メモを編集し、写真・動画を追加・削除する
+      description: 'S-02c スポット詳細シートの保存に使う。送った項目だけを更新する。
+
+        photo_s3_keys を送った場合は、写真・動画の一覧をその配列で置き換える（追加・削除の両方に使う）。
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/SpotId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpotUpdate'
+            example:
+              name: 川沿いのベンチ
+              memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+              photo_s3_keys:
+              - spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+              - spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Spot'
+              example:
+                spot_id: spot_01J8ZM2C3D
+                name: 川沿いのベンチ
+                lat: 35.6798
+                lng: 139.7655
+                memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
+                created_by_user_id: usr_01J8ZK3M9Q
+                walk_id: walk_01J8ZM1A2B
+                created_at: '2026-12-27T06:58:00+09:00'
+                media:
+                - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                  media_type: photo
+                  url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
+                  media_type: photo
+                  url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/SpotNotFound'
+    delete:
+      tags:
+      - スポット・メディア
+      operationId: deleteSpot
+      summary: スポットを削除する
+      description: S-02c スポット詳細シートの「このスポットを削除」に使う。
+      parameters:
+      - $ref: '#/components/parameters/SpotId'
+      responses:
+        '204':
+          description: 削除成功（本文なし）
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/SpotNotFound'
+  /v1/media/presigned-upload:
+    post:
+      tags:
+      - スポット・メディア
+      operationId: createPresignedUpload
+      summary: S3 直接アップロード用の署名付き PUT URL と s3_key を発行する
+      description: 'スポットの写真・動画を追加するときに使う。
+
+        iPhone は返ってきた upload_url へ method: PUT と headers を付けてファイルを直接アップロードし、s3_key を POST /v1/spots または PATCH /v1/spots/{spot_id} に渡す。
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresignedUploadInput'
+            example:
+              media_type: photo
+              content_type: image/jpeg
+              spot_id: spot_01J8ZM2C3D
+      responses:
+        '201':
+          description: 発行成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignedUpload'
+              example:
+                upload_url: https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE
+                method: PUT
+                headers:
+                  Content-Type: image/jpeg
+                s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg
+                expires_in_sec: 900
+        '400':
+          description: 対応していないファイル形式
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: UNSUPPORTED_CONTENT_TYPE
+                message: 対応していないファイル形式です。
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/travel-challenges:
+    get:
+      tags:
+      - 旅チャレンジ
+      operationId: listTravelChallenges
+      summary: 旅チャレンジの全コースと進捗を取得する
+      description: 'S-02b 散歩（旅チャレンジ）と S-01 ホームのミニマップに使う。
+
+        関東一周・日本一周・世界一周の全コースについて、挑戦中ステータス、ホームに表示中かどうか、ふたりの累計距離、実道路ルート上の現在地、次のチェックポイントまでの残り距離を返す。
+
+        複数コースへ同時に挑戦できる。
+
+        '
+      responses:
+        '200':
+          description: 取得成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - courses
+                properties:
+                  courses:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TravelChallenge'
+              example:
+                courses:
+                - course_id: kanto
+                  course_name: 関東一周
+                  status: in_progress
+                  displayed: true
+                  started_at: '2026-11-01T20:15:00+09:00'
+                  total_distance_km: 520.0
+                  me:
+                    user_id: usr_01J8ZK3M9Q
+                    color_code: '#3A668C'
+                    total_distance_km: 18.4
+                    progress_rate: 0.035
+                    current_position:
+                      lat: 35.6586
+                      lng: 139.7016
+                  partner:
+                    user_id: usr_01J8ZK4P7B
+                    color_code: '#C25934'
+                    total_distance_km: 31.2
+                    progress_rate: 0.06
+                    current_position:
+                      lat: 35.6284
+                      lng: 139.7387
+                  distance_diff_km: 12.8
+                  next_checkpoint:
+                    name: 横浜
+                    remaining_km: 16.2
+                  checkpoints:
+                  - name: 東京
+                    distance_km: 0.0
+                    passed_by_me: true
+                    passed_by_partner: true
+                  - name: 横浜
+                    distance_km: 34.6
+                    passed_by_me: false
+                    passed_by_partner: false
+                  - name: 鎌倉
+                    distance_km: 56.0
+                    passed_by_me: false
+                    passed_by_partner: false
+                  - name: 箱根
+                    distance_km: 112.5
+                    passed_by_me: false
+                    passed_by_partner: false
+                  - name: 日光
+                    distance_km: 290.0
+                    passed_by_me: false
+                    passed_by_partner: false
+                - course_id: japan
+                  course_name: 日本一周
+                  status: in_progress
+                  displayed: false
+                  started_at: '2026-11-01T20:15:00+09:00'
+                  total_distance_km: 7800.0
+                  me:
+                    user_id: usr_01J8ZK3M9Q
+                    color_code: '#3A668C'
+                    total_distance_km: 18.4
+                    progress_rate: 0.002
+                    current_position:
+                      lat: 35.6812
+                      lng: 139.7671
+                  partner:
+                    user_id: usr_01J8ZK4P7B
+                    color_code: '#C25934'
+                    total_distance_km: 31.2
+                    progress_rate: 0.004
+                    current_position:
+                      lat: 35.67
+                      lng: 139.763
+                  distance_diff_km: 12.8
+                  next_checkpoint:
+                    name: 横浜
+                    remaining_km: 16.2
+                  checkpoints:
+                  - name: 東京
+                    distance_km: 0.0
+                    passed_by_me: true
+                    passed_by_partner: true
+                  - name: 横浜
+                    distance_km: 34.6
+                    passed_by_me: false
+                    passed_by_partner: false
+                - course_id: world
+                  course_name: 世界一周
+                  status: not_started
+                  displayed: false
+                  started_at: null
+                  total_distance_km: 40075.0
+                  me:
+                    user_id: usr_01J8ZK3M9Q
+                    color_code: '#3A668C'
+                    total_distance_km: 0.0
+                    progress_rate: 0.0
+                    current_position:
+                      lat: 35.6812
+                      lng: 139.7671
+                  partner:
+                    user_id: usr_01J8ZK4P7B
+                    color_code: '#C25934'
+                    total_distance_km: 0.0
+                    progress_rate: 0.0
+                    current_position:
+                      lat: 35.6812
+                      lng: 139.7671
+                  distance_diff_km: 0.0
+                  next_checkpoint:
+                    name: 東京
+                    remaining_km: 0.0
+                  checkpoints:
+                  - name: 東京
+                    distance_km: 0.0
+                    passed_by_me: false
+                    passed_by_partner: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/travel-challenges/{course_id}/activate:
+    put:
+      tags:
+      - 旅チャレンジ
+      operationId: activateTravelChallenge
+      summary: 表示・挑戦するコースを切り替える
+      description: 'S-01 ホームのミニマップと S-02b 散歩（旅チャレンジ）のコース切替に使う。
+
+        指定コースをホームに表示するコースにし、未挑戦なら挑戦中にする。ほかのコースの挑戦中ステータスは変えない（複数コースへ同時に挑戦できる）。
+
+        '
+      parameters:
+      - name: course_id
+        in: path
+        required: true
+        description: コース ID（kanto 関東一周 / japan 日本一周 / world 世界一周）
+        schema:
+          $ref: '#/components/schemas/CourseId'
+        example: japan
+      responses:
+        '200':
+          description: 切替成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TravelChallenge'
+              example:
+                course_id: japan
+                course_name: 日本一周
+                status: in_progress
+                displayed: true
+                started_at: '2026-11-01T20:15:00+09:00'
+                total_distance_km: 7800.0
+                me:
+                  user_id: usr_01J8ZK3M9Q
+                  color_code: '#3A668C'
+                  total_distance_km: 18.4
+                  progress_rate: 0.002
+                  current_position:
+                    lat: 35.6812
+                    lng: 139.7671
+                partner:
+                  user_id: usr_01J8ZK4P7B
+                  color_code: '#C25934'
+                  total_distance_km: 31.2
+                  progress_rate: 0.004
+                  current_position:
+                    lat: 35.67
+                    lng: 139.763
+                distance_diff_km: 12.8
+                next_checkpoint:
+                  name: 横浜
+                  remaining_km: 16.2
+                checkpoints:
+                - name: 東京
+                  distance_km: 0.0
+                  passed_by_me: true
+                  passed_by_partner: true
+                - name: 横浜
+                  distance_km: 34.6
+                  passed_by_me: false
+                  passed_by_partner: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: コース ID が存在しない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: COURSE_NOT_FOUND
+                message: 指定したコースが見つかりません。
+components:
+  securitySchemes:
+    cognitoJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Amazon Cognito（Sign in with Apple）が発行した JWT。開発中のモック API では検証しない。
+  parameters:
+    Period:
+      name: period
+      in: query
+      required: false
+      description: 比較期間。week 先週比 / month 先月比 / start スタート比。省略時は week。
+      schema:
+        type: string
+        enum:
+        - week
+        - month
+        - start
+        default: week
+      example: week
+    WalkId:
+      name: walk_id
+      in: path
+      required: true
+      description: 散歩 ID
+      schema:
+        type: string
+      example: walk_01J8ZM1A2B
+    SpotId:
+      name: spot_id
+      in: path
+      required: true
+      description: スポット ID
+      schema:
+        type: string
+      example: spot_01J8ZM2C3D
+  responses:
+    BadRequest:
+      description: 入力値が不正
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_REQUEST
+            message: 入力内容を確認してください。
+    Unauthorized:
+      description: JWT がない、または無効
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNAUTHORIZED
+            message: 認証情報がありません。再度ログインしてください。
+    WalkNotFound:
+      description: 散歩記録が見つからない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: WALK_NOT_FOUND
+            message: 散歩記録が見つかりません。
+    SpotNotFound:
+      description: スポットが見つからない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: SPOT_NOT_FOUND
+            message: スポットが見つかりません。
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+          description: エラー種別
+        message:
+          type: string
+          description: 画面に表示できる日本語のエラーメッセージ
+    Gender:
+      type: string
+      enum:
+      - female
+      - male
+      - other
+      description: 性別。female 女性 / male 男性 / other その他。イメージカラーの初期値は性別ごとに決まる（女性
+    ColorCode:
+      type: string
+      enum:
+      - '#C25934'
+      - '#3A668C'
+      - '#3D6E5E'
+      - '#B85572'
+      - '#C3882E'
+      - '#6B5A8E'
+      description: 'イメージカラー（6色）。ホームと旅チャレンジの表示に連動する。
+
+        - #C25934 テラコッタ（女性の初期値）
+
+        - #3A668C スレートブルー（男性の初期値）
+
+        - #3D6E5E セージ（その他の初期値）
+
+        - #B85572 / #C3882E / #6B5A8E 残りの3色（画面デザインの表示色）
+
+        '
+    BodyStage:
+      type: integer
+      minimum: 1
+      maximum: 10
+      description: 体型ステージ（1〜10）。アバターの見た目に対応する。
+    PairStatus:
+      type: string
+      enum:
+      - none
+      - invited
+      - paired
+      description: ペア状態。none 未連携 / invited 招待コード発行済み・相手待ち / paired 連携済み
+    CourseId:
+      type: string
+      enum:
+      - kanto
+      - japan
+      - world
+      description: コース ID。kanto 関東一周 / japan 日本一周 / world 世界一周
+    Me:
+      type: object
+      description: 本人のプロフィール（Users テーブル）。本人向けなので体重・BMI を含む。
+      required:
+      - user_id
+      - profile_registered
+      - pair_status
+      properties:
+        user_id:
+          type: string
+          description: ユーザー ID（Users の PK）
+        profile_registered:
+          type: boolean
+          description: 初回登録が済んでいるか。S-00a 起動画面の遷移先判定に使う。
+        name:
+          type: string
+          description: ユーザー名
+        gender:
+          $ref: '#/components/schemas/Gender'
+        height_cm:
+          type: number
+          description: 身長（cm）
+        color_code:
+          $ref: '#/components/schemas/ColorCode'
+        area:
+          type: string
+          nullable: true
+          description: 居住エリア（都道府県・州レベル）。S-08 居住エリア選択で地図ピンから登録する。
+        target_weight_kg:
+          type: number
+          nullable: true
+          description: 目標体重（kg）
+        current_weight_kg:
+          type: number
+          nullable: true
+          description: 現在の体重（kg）。最新の体重記録。
+        bmi:
+          type: number
+          nullable: true
+          description: 現在の BMI（身長と現在の体重から計算）
+        body_stage:
+          $ref: '#/components/schemas/BodyStage'
+        pair_status:
+          $ref: '#/components/schemas/PairStatus'
+        pair_id:
+          type: string
+          nullable: true
+          description: ペア ID（未連携なら null）
+    MeUpdate:
+      type: object
+      description: プロフィールの登録・更新内容。送った項目だけを更新する。
+      properties:
+        name:
+          type: string
+          maxLength: 20
+        gender:
+          $ref: '#/components/schemas/Gender'
+        height_cm:
+          type: number
+          minimum: 50
+          maximum: 250
+        color_code:
+          $ref: '#/components/schemas/ColorCode'
+        area:
+          type: string
+          description: 居住エリア（都道府県・州レベル）
+          example: 東京都
+        current_weight_kg:
+          type: number
+          description: 現在の体重（kg）。初回登録時に当日の体重記録として保存する。
+        target_weight_kg:
+          type: number
+          description: 目標体重（kg）
+    ResetResult:
+      type: object
+      required:
+      - reset
+      properties:
+        reset:
+          type: boolean
+        deleted_weight_logs:
+          type: integer
+          description: 削除した体重記録の件数
+        deleted_walk_sessions:
+          type: integer
+          description: 削除した散歩記録の件数
+        travel_challenges_reset:
+          type: boolean
+          description: 旅チャレンジの進捗を 0 に戻したか
+        reset_at:
+          type: string
+          format: date-time
+    PartnerProfile:
+      type: object
+      description: パートナーのプロフィール。生体重・BMI は含めない。
+      required:
+      - user_id
+      - name
+      - body_stage
+      properties:
+        user_id:
+          type: string
+        name:
+          type: string
+        gender:
+          $ref: '#/components/schemas/Gender'
+        color_code:
+          $ref: '#/components/schemas/ColorCode'
+        area:
+          type: string
+          nullable: true
+          description: 居住エリア（都道府県・州レベル）
+        body_stage:
+          $ref: '#/components/schemas/BodyStage'
+    Pair:
+      type: object
+      description: ペア情報（Pairs テーブル）
+      required:
+      - pair_status
+      properties:
+        pair_status:
+          $ref: '#/components/schemas/PairStatus'
+        pair_id:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        partner:
+          allOf:
+          - $ref: '#/components/schemas/PartnerProfile'
+          nullable: true
+    PairInvite:
+      type: object
+      required:
+      - invite_code
+      - pair_id
+      properties:
+        invite_code:
+          type: string
+          description: 招待コード
+        pair_id:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: 招待コードの有効期限
+    HomeMember:
+      type: object
+      description: ホーム画面の1人分の比較情報。生体重・BMI は含めない。
+      required:
+      - user_id
+      - body_stage
+      - weight_change_kg
+      - distance_km
+      properties:
+        user_id:
+          type: string
+        name:
+          type: string
+        gender:
+          $ref: '#/components/schemas/Gender'
+        color_code:
+          $ref: '#/components/schemas/ColorCode'
+        body_stage:
+          $ref: '#/components/schemas/BodyStage'
+        weight_change_kg:
+          type: number
+          nullable: true
+          description: 期間開始時点からの体重変化（kg）。減少はマイナス。期間内に記録がなければ null。
+        distance_km:
+          type: number
+          description: 期間内の実測散歩距離の合計（km）
+    Leader:
+      type: string
+      enum:
+      - me
+      - partner
+      - tie
+      description: リードしている側
+    HomeSummary:
+      type: object
+      description: S-01 ホーム画面の集計。生体重・BMI は含めない。
+      required:
+      - period
+      - me
+      - partner
+      - lead
+      - weight_series
+      - distance_series
+      properties:
+        period:
+          type: string
+          enum:
+          - week
+          - month
+          - start
+        period_start_date:
+          type: string
+          format: date
+        period_end_date:
+          type: string
+          format: date
+        me:
+          $ref: '#/components/schemas/HomeMember'
+        partner:
+          allOf:
+          - $ref: '#/components/schemas/HomeMember'
+          nullable: true
+          description: 未連携なら null
+        lead:
+          type: object
+          properties:
+            weight:
+              type: object
+              description: 体重変化のリード差（より減った方がリード）
+              properties:
+                leader:
+                  $ref: '#/components/schemas/Leader'
+                diff_kg:
+                  type: number
+            distance:
+              type: object
+              description: 距離のリード差（より歩いた方がリード）
+              properties:
+                leader:
+                  $ref: '#/components/schemas/Leader'
+                diff_km:
+                  type: number
+        weight_series:
+          type: array
+          description: 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              me_change_kg:
+                type: number
+                nullable: true
+              partner_change_kg:
+                type: number
+                nullable: true
+        distance_series:
+          type: array
+          description: 距離の2本折れ線グラフ用データ（期間開始からの累計距離）
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              me_distance_km:
+                type: number
+              partner_distance_km:
+                type: number
+                nullable: true
+        travel_challenge:
+          type: object
+          nullable: true
+          description: ホームのミニマップに表示中の旅チャレンジ概要
+          properties:
+            course_id:
+              $ref: '#/components/schemas/CourseId'
+            course_name:
+              type: string
+            displayed:
+              type: boolean
+            total_distance_km:
+              type: number
+            me_total_distance_km:
+              type: number
+            partner_total_distance_km:
+              type: number
+              nullable: true
+            distance_diff_km:
+              type: number
+              nullable: true
+            next_checkpoint:
+              $ref: '#/components/schemas/NextCheckpoint'
+    WeightLog:
+      type: object
+      description: 日次の体重記録（WeightLogs テーブル）
+      required:
+      - recorded_date
+      - weight_kg
+      properties:
+        recorded_date:
+          type: string
+          format: date
+        weight_kg:
+          type: number
+        updated_at:
+          type: string
+          format: date-time
+    WeightInput:
+      type: object
+      required:
+      - recorded_date
+      - weight_kg
+      properties:
+        recorded_date:
+          type: string
+          format: date
+        weight_kg:
+          type: number
+          minimum: 20
+          maximum: 300
+          description: 体重（kg）。±0.1kg 単位。
+    WeightHistory:
+      type: object
+      required:
+      - period
+      - records
+      properties:
+        period:
+          type: string
+          enum:
+          - week
+          - month
+          - start
+        latest_weight_kg:
+          type: number
+          nullable: true
+        change_kg:
+          type: number
+          nullable: true
+          description: 期間内の体重変化（kg）
+        target_weight_kg:
+          type: number
+          nullable: true
+          description: 目標体重（kg）。グラフの目標ラインに使う。
+        records:
+          type: array
+          description: 新しい順の体重記録
+          items:
+            $ref: '#/components/schemas/WeightLog'
+    GeoJsonLineString:
+      type: object
+      description: GPS ルート（GeoJSON LineString）。座標は [経度, 緯度] の順。
+      required:
+      - type
+      - coordinates
+      properties:
+        type:
+          type: string
+          enum:
+          - LineString
+        coordinates:
+          type: array
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+    WalkSummary:
+      type: object
+      description: 過去の散歩一覧の1件
+      required:
+      - walk_id
+      - started_at
+      - distance_m
+      - duration_sec
+      properties:
+        walk_id:
+          type: string
+        title:
+          type: string
+          nullable: true
+          description: コース名（例：皇居外苑〜丸の内）
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        distance_m:
+          type: integer
+          description: 実測距離（m）
+        duration_sec:
+          type: integer
+          description: 所要時間（秒）
+        spot_count:
+          type: integer
+        thumbnail_url:
+          type: string
+          nullable: true
+          description: サムネイル写真の CloudFront 署名付き URL
+    WalkInput:
+      type: object
+      required:
+      - started_at
+      - ended_at
+      - distance_m
+      - duration_sec
+      - route_geojson
+      properties:
+        title:
+          type: string
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        distance_m:
+          type: integer
+          minimum: 0
+          description: CoreLocation で実測した距離（m）
+        duration_sec:
+          type: integer
+          minimum: 0
+        route_geojson:
+          $ref: '#/components/schemas/GeoJsonLineString'
+        spot_ids:
+          type: array
+          description: 散歩中に登録したスポット ID
+          items:
+            type: string
+    WalkDetail:
+      type: object
+      description: 散歩詳細（WalkSessions テーブル）
+      required:
+      - walk_id
+      - started_at
+      - distance_m
+      - duration_sec
+      - route_geojson
+      properties:
+        walk_id:
+          type: string
+        title:
+          type: string
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        distance_m:
+          type: integer
+        duration_sec:
+          type: integer
+        average_pace_sec_per_km:
+          type: integer
+          nullable: true
+          description: 平均ペース（1km あたりの秒数）
+        spot_count:
+          type: integer
+        route_geojson:
+          $ref: '#/components/schemas/GeoJsonLineString'
+        spots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Spot'
+    Media:
+      type: object
+      required:
+      - s3_key
+      - media_type
+      - url
+      properties:
+        s3_key:
+          type: string
+          description: S3 オブジェクトキー（Spots テーブルの photo_s3_keys）
+        media_type:
+          type: string
+          enum:
+          - photo
+          - video
+        url:
+          type: string
+          description: CloudFront 署名付き URL（閲覧用）
+    Spot:
+      type: object
+      description: スポット（Spots テーブル）
+      required:
+      - spot_id
+      - name
+      - lat
+      - lng
+      properties:
+        spot_id:
+          type: string
+        name:
+          type: string
+        lat:
+          type: number
+          description: 緯度
+        lng:
+          type: number
+          description: 経度
+        memo:
+          type: string
+          nullable: true
+        created_by_user_id:
+          type: string
+          description: 登録したユーザー ID（Spots の user_id）
+        walk_id:
+          type: string
+          nullable: true
+          description: 登録したときの散歩 ID
+        created_at:
+          type: string
+          format: date-time
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/Media'
+    SpotInput:
+      type: object
+      required:
+      - name
+      - lat
+      - lng
+      properties:
+        name:
+          type: string
+          maxLength: 40
+        lat:
+          type: number
+        lng:
+          type: number
+        memo:
+          type: string
+          nullable: true
+        walk_id:
+          type: string
+          nullable: true
+        photo_s3_keys:
+          type: array
+          items:
+            type: string
+    SpotUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 40
+        memo:
+          type: string
+          nullable: true
+        photo_s3_keys:
+          type: array
+          description: 更新後の写真・動画の S3 キー一覧（この配列で置き換える）
+          items:
+            type: string
+    PresignedUploadInput:
+      type: object
+      required:
+      - media_type
+      - content_type
+      properties:
+        media_type:
+          type: string
+          enum:
+          - photo
+          - video
+        content_type:
+          type: string
+          enum:
+          - image/jpeg
+          - image/png
+          - image/heic
+          - video/mp4
+          - video/quicktime
+        spot_id:
+          type: string
+          nullable: true
+          description: 既存スポットへ追加する場合のスポット ID。新規スポットなら省略する。
+    PresignedUpload:
+      type: object
+      required:
+      - upload_url
+      - method
+      - s3_key
+      - expires_in_sec
+      properties:
+        upload_url:
+          type: string
+          description: S3 署名付き PUT URL
+        method:
+          type: string
+          enum:
+          - PUT
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: アップロード時に付けるヘッダ
+        s3_key:
+          type: string
+        expires_in_sec:
+          type: integer
+          description: URL の有効期間（秒）
+    NextCheckpoint:
+      type: object
+      nullable: true
+      properties:
+        name:
+          type: string
+        remaining_km:
+          type: number
+          description: 次のチェックポイントまでの残り距離（km）。自分の累計距離を基準にする。
+    TravelProgress:
+      type: object
+      description: 1人分の旅の進捗
+      properties:
+        user_id:
+          type: string
+        color_code:
+          $ref: '#/components/schemas/ColorCode'
+        total_distance_km:
+          type: number
+          description: 累計の実測散歩距離（km）
+        progress_rate:
+          type: number
+          description: コース全体に対する進捗率（0〜1）
+        current_position:
+          type: object
+          description: 実道路ルート上の現在地
+          properties:
+            lat:
+              type: number
+            lng:
+              type: number
+    TravelChallenge:
+      type: object
+      description: 旅チャレンジの1コース（TravelChallenges テーブル）
+      required:
+      - course_id
+      - course_name
+      - status
+      - displayed
+      properties:
+        course_id:
+          $ref: '#/components/schemas/CourseId'
+        course_name:
+          type: string
+        status:
+          type: string
+          enum:
+          - not_started
+          - in_progress
+          - completed
+          description: 挑戦ステータス
+        displayed:
+          type: boolean
+          description: ホームのミニマップに表示中のコースか
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        total_distance_km:
+          type: number
+          description: コースの実道路ルート全長（km）
+        me:
+          $ref: '#/components/schemas/TravelProgress'
+        partner:
+          allOf:
+          - $ref: '#/components/schemas/TravelProgress'
+          nullable: true
+        distance_diff_km:
+          type: number
+          nullable: true
+          description: ふたりの累計距離の差（km）
+        next_checkpoint:
+          $ref: '#/components/schemas/NextCheckpoint'
+        checkpoints:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              distance_km:
+                type: number
+                description: スタートからの距離（km）
+              passed_by_me:
+                type: boolean
+              passed_by_partner:
+                type: boolean

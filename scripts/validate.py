@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""PairFit OpenAPI 仕様書と API Gateway モック定義を検証する。
+
+検証内容:
+1. openapi/openapi.yaml と openapi/apigw-mock.yaml が OpenAPI 3.0 として妥当
+2. docs/openapi.yaml が正本と一致
+3. openapi/apigw-mock.yaml が正本から再生成した結果と一致（生成漏れ・手編集がない）
+4. 全オペレーションに成功 example があり、モックの responseTemplates が有効な JSON としてパースでき、example と一致
+5. 全オペレーションにモック統合と CORS ヘッダ、全パスに OPTIONS がある
+6. ホーム・ペア連携のレスポンスに生体重（weight_kg）・BMI が含まれない
+7. example がスキーマ（enum・型）に合っている
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import yaml
+from jsonschema import Draft4Validator
+from openapi_spec_validator import OpenAPIV30SpecValidator
+from openapi_spec_validator.readers import read_from_filename
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "openapi" / "openapi.yaml"
+MOCK = ROOT / "openapi" / "apigw-mock.yaml"
+DOCS_COPY = ROOT / "docs" / "openapi.yaml"
+METHODS = ("get", "put", "post", "delete", "patch")
+SUCCESS_CODES = ("200", "201", "202", "204")
+PRIVACY_PATHS = ("/v1/home/summary", "/v1/pair", "/v1/pair/join")
+FORBIDDEN_KEYS = {"weight_kg", "bmi", "current_weight_kg", "target_weight_kg", "latest_weight_kg"}
+
+errors: list[str] = []
+checks = 0
+
+
+def ok(msg: str) -> None:
+    global checks
+    checks += 1
+    print(f"  OK  {msg}")
+
+
+def ng(msg: str) -> None:
+    errors.append(msg)
+    print(f"  NG  {msg}")
+
+
+def validate_openapi(path: Path) -> None:
+    try:
+        spec, _ = read_from_filename(str(path))
+        OpenAPIV30SpecValidator(spec).validate()
+        ok(f"{path.relative_to(ROOT)} は OpenAPI 3.0 として妥当")
+    except Exception as exc:  # noqa: BLE001
+        ng(f"{path.relative_to(ROOT)} の OpenAPI 検証に失敗: {exc}")
+
+
+def resolve(spec: dict, node):
+    while isinstance(node, dict) and "$ref" in node:
+        ref = node["$ref"]
+        target = spec
+        for part in ref.lstrip("#/").split("/"):
+            target = target[part]
+        node = target
+    return node
+
+
+def example_of(resp: dict):
+    content = (resp.get("content") or {}).get("application/json") or {}
+    if "example" in content:
+        return True, content["example"]
+    if content.get("examples"):
+        first = next(iter(content["examples"].values()))
+        return True, first.get("value")
+    return False, None
+
+
+def walk_keys(value):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from walk_keys(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from walk_keys(v)
+
+
+def schema_errors(spec: dict, schema: dict, example) -> list[str]:
+    # OpenAPI の nullable を JSON Schema 風に扱うため、components を definitions として渡す
+    root = dict(schema)
+    root["components"] = spec.get("components", {})
+    validator = Draft4Validator(root)
+    out = []
+    for err in validator.iter_errors(example):
+        # nullable は Draft4 では検証できないので、None に対する type エラーは無視する
+        if err.instance is None and "type" in err.validator:
+            continue
+        out.append(f"{'/'.join(map(str, err.path))}: {err.message}")
+    return out
+
+
+def main() -> int:
+    print("[1] OpenAPI 3.0 検証")
+    validate_openapi(SOURCE)
+    validate_openapi(MOCK)
+
+    spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
+    mock = yaml.safe_load(MOCK.read_text(encoding="utf-8"))
+
+    print("[2] 生成物の一致")
+    if DOCS_COPY.exists() and DOCS_COPY.read_bytes() == SOURCE.read_bytes():
+        ok("docs/openapi.yaml が正本と一致")
+    else:
+        ng("docs/openapi.yaml が正本と一致しない（scripts/build_apigw_mock.py を実行）")
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_apigw_mock  # noqa: E402
+
+    regenerated = build_apigw_mock.build(spec)
+    if regenerated == mock:
+        ok("openapi/apigw-mock.yaml が正本からの再生成結果と一致")
+    else:
+        ng("openapi/apigw-mock.yaml が正本からの再生成結果と一致しない（scripts/build_apigw_mock.py を実行）")
+
+    print("[3] モック統合とモックレスポンス JSON")
+    op_count = 0
+    for path, item in spec["paths"].items():
+        mock_item = mock["paths"].get(path, {})
+        if "options" in mock_item and mock_item["options"].get("x-amazon-apigateway-integration", {}).get("type") == "mock":
+            ok(f"OPTIONS {path}")
+        else:
+            ng(f"OPTIONS {path} がない")
+        for method, operation in item.items():
+            if method not in METHODS:
+                continue
+            op_count += 1
+            label = f"{method.upper()} {path}"
+            responses = operation.get("responses", {})
+            code = next((c for c in SUCCESS_CODES if c in responses), None)
+            if code is None:
+                ng(f"{label}: 成功レスポンスがない")
+                continue
+            resp = resolve(spec, responses[code])
+            has_example, example = example_of(resp)
+            if code != "204" and not has_example:
+                ng(f"{label}: {code} の example がない")
+                continue
+
+            integ = mock_item.get(method, {}).get("x-amazon-apigateway-integration")
+            if not integ or integ.get("type") != "mock":
+                ng(f"{label}: モック統合がない")
+                continue
+            try:
+                req = json.loads(integ["requestTemplates"]["application/json"])
+                if str(req.get("statusCode")) != code:
+                    ng(f"{label}: requestTemplates の statusCode が {code} でない")
+                    continue
+            except Exception as exc:  # noqa: BLE001
+                ng(f"{label}: requestTemplates を JSON としてパースできない: {exc}")
+                continue
+
+            default = integ["responses"]["default"]
+            if default.get("statusCode") != code:
+                ng(f"{label}: 統合レスポンスの statusCode が {code} でない")
+                continue
+            params = default.get("responseParameters", {})
+            if "method.response.header.Access-Control-Allow-Origin" not in params:
+                ng(f"{label}: CORS ヘッダがない")
+                continue
+
+            if code == "204":
+                ok(f"{label} -> 204（本文なし）")
+                continue
+
+            template = (default.get("responseTemplates") or {}).get("application/json")
+            if template is None:
+                ng(f"{label}: responseTemplates がない")
+                continue
+            if "#" in template or "$" in template:
+                ng(f"{label}: responseTemplates に VTL が解釈する # または $ が残っている")
+                continue
+            try:
+                parsed = json.loads(template)
+            except json.JSONDecodeError as exc:
+                ng(f"{label}: モックレスポンスを JSON としてパースできない: {exc}")
+                continue
+            if parsed != example:
+                ng(f"{label}: モックレスポンスが example と一致しない")
+                continue
+            ok(f"{label} -> {code} モック JSON 正常")
+
+            schema = ((resp.get("content") or {}).get("application/json") or {}).get("schema")
+            if schema:
+                errs = schema_errors(spec, schema, example)
+                if errs:
+                    ng(f"{label}: example がスキーマに合わない: {errs[:3]}")
+
+    print("[4] エラー example")
+    for path, item in spec["paths"].items():
+        for method, operation in item.items():
+            if method not in METHODS:
+                continue
+            if "401" not in operation.get("responses", {}):
+                ng(f"{method.upper()} {path}: 401 の定義がない")
+            for code, resp in operation.get("responses", {}).items():
+                if code.startswith(("4", "5")):
+                    resolved = resolve(spec, resp)
+                    has_example, ex = example_of(resolved)
+                    if not has_example or not isinstance(ex, dict) or "code" not in ex or "message" not in ex:
+                        ng(f"{method.upper()} {path}: {code} のエラー example がない")
+    ok("エラーレスポンスの example を確認")
+
+    print("[5] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
+    for path in PRIVACY_PATHS:
+        for method, operation in spec["paths"][path].items():
+            if method not in METHODS:
+                continue
+            for code, resp in operation.get("responses", {}).items():
+                if code in SUCCESS_CODES:
+                    _, ex = example_of(resolve(spec, resp))
+                    bad = sorted(set(walk_keys(ex)) & FORBIDDEN_KEYS)
+                    if bad:
+                        ng(f"{method.upper()} {path}: 生体重・BMI のキーが含まれる {bad}")
+                    else:
+                        ok(f"{method.upper()} {path}: 生体重・BMI なし")
+    for name in ("HomeSummary", "HomeMember", "PartnerProfile", "Pair"):
+        props = set(spec["components"]["schemas"][name].get("properties", {}))
+        bad = sorted(props & FORBIDDEN_KEYS)
+        if bad:
+            ng(f"schema {name}: 生体重・BMI のキーが含まれる {bad}")
+    ok("ホーム・パートナー用スキーマを確認")
+
+    print()
+    print(f"オペレーション数: {op_count} / パス数: {len(spec['paths'])}")
+    if errors:
+        print(f"検証失敗: {len(errors)} 件")
+        return 1
+    print(f"検証成功: {checks} 項目すべて OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

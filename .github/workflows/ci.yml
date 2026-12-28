@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    name: OpenAPI とモック定義の検証
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 依存パッケージを入れる
+        run: pip install pyyaml openapi-spec-validator jsonschema
+      - name: モック定義と Swagger UI 用ファイルの差分チェック
+        run: |
+          python scripts/build_apigw_mock.py
+          git diff --exit-code -- openapi/apigw-mock.yaml docs/openapi.yaml
+      - name: 検証スクリプトを実行
+        run: python scripts/validate.py

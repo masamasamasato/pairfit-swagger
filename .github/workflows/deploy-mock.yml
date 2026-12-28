@@ -1,0 +1,58 @@
+name: モック API デプロイ
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: AWS API Gateway モックをデプロイ
+    runs-on: ubuntu-latest
+    env:
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: AWS_ROLE_ARN の設定を確認
+        id: check
+        run: |
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Variables に AWS_ROLE_ARN が未設定のため、デプロイをスキップしました。Settings > Secrets and variables > Actions > Variables に OIDC 用 IAM ロールの ARN を登録すると、次回から自動デプロイします。"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.configured == 'true'
+        with:
+          python-version: "3.12"
+      - name: モック定義を生成して検証
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          pip install pyyaml openapi-spec-validator jsonschema
+          python scripts/build_apigw_mock.py
+          python scripts/validate.py
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/setup-sam@v2
+        if: steps.check.outputs.configured == 'true'
+        with:
+          use-installer: true
+      - name: SAM でデプロイ
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          sam build --template-file infra/template.yaml
+          sam deploy --stack-name pairfit-swagger-mock --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
+      - name: モック API の URL を表示
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          aws cloudformation describe-stacks --stack-name pairfit-swagger-mock \
+            --query "Stacks[0].Outputs[?OutputKey=='MockApiBaseUrl'].OutputValue" --output text

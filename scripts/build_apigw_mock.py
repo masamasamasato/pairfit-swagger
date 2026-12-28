@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""openapi/openapi.yaml から AWS API Gateway モック用の openapi/apigw-mock.yaml を生成する。
+
+- 各オペレーションに x-amazon-apigateway-integration（type: mock）を埋め込む
+- requestTemplates で成功ステータス（200 / 201 / 204）を指定する
+- responses.default.responseTemplates に example の JSON を埋め込む
+- 各パスに CORS 用の OPTIONS メソッドと Access-Control-Allow-* ヘッダを付ける
+- docs/openapi.yaml（Swagger UI 用）へ正本をコピーする
+"""
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "openapi" / "openapi.yaml"
+TARGET = ROOT / "openapi" / "apigw-mock.yaml"
+DOCS_COPY = ROOT / "docs" / "openapi.yaml"
+
+METHODS = ("get", "put", "post", "delete", "patch", "head", "options")
+SUCCESS_CODES = ("200", "201", "202", "204")
+
+CORS_RESPONSE_HEADERS = {
+    "Access-Control-Allow-Origin": {"schema": {"type": "string"}},
+    "Access-Control-Allow-Headers": {"schema": {"type": "string"}},
+    "Access-Control-Allow-Methods": {"schema": {"type": "string"}},
+}
+CORS_INTEGRATION_PARAMS = {
+    "method.response.header.Access-Control-Allow-Origin": "'*'",
+    "method.response.header.Access-Control-Allow-Headers": "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'",
+    "method.response.header.Access-Control-Allow-Methods": "'GET,POST,PUT,PATCH,DELETE,OPTIONS'",
+}
+
+
+class NoAliasDumper(yaml.SafeDumper):
+    """アンカー・エイリアスを出力しない（Swagger UI や AWS 側の解釈差を避ける）。"""
+
+    def ignore_aliases(self, data):  # noqa: D401
+        return True
+
+
+def to_mock_json(example) -> str:
+    """example を JSON 文字列にし、VTL が解釈する # と $ を JSON の \\u エスケープに置き換える。"""
+    text = json.dumps(example, ensure_ascii=False, separators=(",", ":"))
+    return text.replace("#", "\\u0023").replace("$", "\\u0024")
+
+
+def success_response(operation: dict) -> tuple[str, object | None]:
+    responses = operation.get("responses", {})
+    for code in SUCCESS_CODES:
+        if code in responses:
+            resp = responses[code] or {}
+            content = (resp.get("content") or {}).get("application/json") or {}
+            example = content.get("example")
+            if example is None and content.get("examples"):
+                first = next(iter(content["examples"].values()))
+                example = first.get("value")
+            return code, example
+    raise ValueError(f"成功レスポンス（200/201/204）がありません: {operation.get('operationId')}")
+
+
+def add_cors_headers_to_responses(operation: dict) -> None:
+    for resp in operation.get("responses", {}).values():
+        if not isinstance(resp, dict) or "$ref" in resp:
+            # $ref の共通レスポンスは components 側で CORS ヘッダを付ける
+            continue
+        headers = resp.setdefault("headers", {})
+        for name, value in CORS_RESPONSE_HEADERS.items():
+            headers.setdefault(name, copy.deepcopy(value))
+
+
+def mock_integration(code: str, example) -> dict:
+    request_template = json.dumps({"statusCode": int(code)}, separators=(",", ":"))
+    integration_response: dict = {
+        "statusCode": code,
+        "responseParameters": dict(CORS_INTEGRATION_PARAMS),
+    }
+    if code != "204" and example is not None:
+        integration_response["responseTemplates"] = {"application/json": to_mock_json(example)}
+    return {
+        "type": "mock",
+        "passthroughBehavior": "when_no_templates",
+        "requestTemplates": {
+            "application/json": request_template,
+            # 本文なし（GET / DELETE など Content-Type なし）のリクエストにも同じステータスを返す
+            "application/x-www-form-urlencoded": request_template,
+        },
+        "responses": {"default": integration_response},
+    }
+
+
+def options_method(path_item: dict) -> dict:
+    methods = [m.upper() for m in path_item if m in METHODS and m != "options"]
+    allow = ",".join(methods + ["OPTIONS"])
+    options: dict = {
+        "tags": ["CORS"],
+        "summary": "CORS プリフライト",
+        "security": [],
+        "responses": {
+            "204": {
+                "description": "CORS プリフライト応答",
+                "headers": copy.deepcopy(CORS_RESPONSE_HEADERS),
+            }
+        },
+        "x-amazon-apigateway-integration": {
+            "type": "mock",
+            "passthroughBehavior": "when_no_templates",
+            "requestTemplates": {
+                "application/json": '{"statusCode":204}',
+                "application/x-www-form-urlencoded": '{"statusCode":204}',
+            },
+            "responses": {
+                "default": {
+                    "statusCode": "204",
+                    "responseParameters": {
+                        **CORS_INTEGRATION_PARAMS,
+                        "method.response.header.Access-Control-Allow-Methods": f"'{allow}'",
+                    },
+                }
+            },
+        },
+    }
+    # パスパラメータがある場合、OPTIONS にも宣言が必要（OpenAPI の必須要件）
+    params = []
+    for method, op in path_item.items():
+        if method in METHODS and isinstance(op, dict):
+            for prm in op.get("parameters", []) or []:
+                if prm not in params:
+                    params.append(copy.deepcopy(prm))
+    path_params = [prm for prm in params if "$ref" in prm or prm.get("in") == "path"]
+    if path_params:
+        options["parameters"] = path_params
+    return options
+
+
+def build(spec: dict) -> dict:
+    mock = copy.deepcopy(spec)
+    mock.setdefault("info", {})["x-pairfit-generated-from"] = "openapi/openapi.yaml"
+
+    # 共通レスポンス（$ref）にも CORS ヘッダを宣言する
+    for resp in (mock.get("components", {}).get("responses", {}) or {}).values():
+        headers = resp.setdefault("headers", {})
+        for name, value in CORS_RESPONSE_HEADERS.items():
+            headers.setdefault(name, copy.deepcopy(value))
+
+    for path, path_item in mock["paths"].items():
+        for method in list(path_item):
+            if method not in METHODS or method == "options":
+                continue
+            operation = path_item[method]
+            code, example = success_response(operation)
+            add_cors_headers_to_responses(operation)
+            operation["x-amazon-apigateway-integration"] = mock_integration(code, example)
+        path_item["options"] = options_method(path_item)
+    return mock
+
+
+def main() -> int:
+    spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
+    mock = build(spec)
+    header = (
+        "# このファイルは scripts/build_apigw_mock.py が openapi/openapi.yaml から自動生成する。\n"
+        "# 直接編集せず、openapi/openapi.yaml を直してから再生成すること。\n"
+    )
+    body = yaml.dump(
+        mock,
+        Dumper=NoAliasDumper,
+        allow_unicode=True,
+        sort_keys=False,
+        width=4096,
+        default_flow_style=False,
+    )
+    TARGET.write_text(header + body, encoding="utf-8")
+    DOCS_COPY.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(SOURCE, DOCS_COPY)
+    print(f"generated: {TARGET.relative_to(ROOT)}")
+    print(f"copied:    {DOCS_COPY.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,83 @@
+# pairfit-swagger
+
+PairFit バックエンド API の仕様書（OpenAPI 3.0）と、開発中に AWS API Gateway がモックレスポンスを返すための定義をまとめたリポジトリ。
+iOS アプリは、本実装ができるまでこのモック API のダミーレスポンスを使って開発を進める。
+
+- Swagger UI：[https://masamasamasato.github.io/pairfit-swagger/](https://masamasamasato.github.io/pairfit-swagger/)
+- 設計資料：[pairfit-project/docs](https://github.com/masamasamasato/pairfit-project/tree/main/docs)（要件定義書・UI/UX 画面一覧定義書・アーキテクチャ構成書）
+
+## 構成
+
+| パス | 内容 |
+| --- | --- |
+| `openapi/openapi.yaml` | API 仕様書の正本。全エンドポイントに日本語ダミーデータの `example` を持つ |
+| `openapi/apigw-mock.yaml` | 正本から自動生成する API Gateway モック統合付きの定義 |
+| `scripts/build_apigw_mock.py` | 正本から `openapi/apigw-mock.yaml` と `docs/openapi.yaml` を生成する |
+| `scripts/validate.py` | OpenAPI の妥当性・モックレスポンスの JSON・生成物の一致・プライバシーのルールを検証する |
+| `infra/template.yaml` | AWS SAM テンプレート（ステージ `dev`） |
+| `docs/` | Swagger UI（GitHub Pages で公開） |
+| `.github/workflows/` | CI・モック API デプロイ・Swagger UI 公開 |
+
+## エンドポイント一覧
+
+| グループ | メソッド | パス | 使う画面 |
+| --- | --- | --- | --- |
+| 認証・プロフィール | GET | `/v1/me` | S-00a 起動、S-05/S-06 プロフィール、S-07 データ管理 |
+| 認証・プロフィール | PUT | `/v1/me` | S-00c 初回登録、S-07 データ管理、S-08 居住エリア選択 |
+| 認証・プロフィール | DELETE | `/v1/me/data` | S-07 データ管理（記録リセット） |
+| ペア連携 | GET | `/v1/pair` | S-06 プロフィール（展開） |
+| ペア連携 | POST | `/v1/pair/invite` | S-06 プロフィール（展開） |
+| ペア連携 | POST | `/v1/pair/join` | S-00b 初回利用、S-06 プロフィール（展開） |
+| ペア連携 | DELETE | `/v1/pair` | S-06 プロフィール（展開） |
+| ホーム集計 | GET | `/v1/home/summary?period=week\|month\|start` | S-01 ホーム |
+| 体重記録 | GET | `/v1/weights?period=week\|month\|start` | S-03 記録 |
+| 体重記録 | POST | `/v1/weights` | S-04 体重記録シート |
+| 体重記録 | DELETE | `/v1/weights/{recorded_date}` | S-03 記録 |
+| 散歩セッション | GET | `/v1/walks` | S-02d 過去の散歩一覧 |
+| 散歩セッション | POST | `/v1/walks` | S-02f 散歩の記録サマリー |
+| 散歩セッション | GET | `/v1/walks/{walk_id}` | S-02f 散歩の記録サマリー |
+| 散歩セッション | DELETE | `/v1/walks/{walk_id}` | S-02d 過去の散歩一覧 |
+| スポット・メディア | GET | `/v1/spots` | S-02a 散歩 |
+| スポット・メディア | POST | `/v1/spots` | S-02a 散歩 |
+| スポット・メディア | PATCH | `/v1/spots/{spot_id}` | S-02c スポット詳細シート |
+| スポット・メディア | DELETE | `/v1/spots/{spot_id}` | S-02c スポット詳細シート |
+| スポット・メディア | POST | `/v1/media/presigned-upload` | S-02c スポット詳細シート（写真・動画の追加） |
+| 旅チャレンジ | GET | `/v1/travel-challenges` | S-02b 散歩（旅チャレンジ）、S-01 ホーム |
+| 旅チャレンジ | PUT | `/v1/travel-challenges/{course_id}/activate` | S-01 ホーム、S-02b 散歩（旅チャレンジ） |
+
+ホームとパートナー向けのレスポンスは、生体重・BMI を返さず、体型ステージ（1〜10）と差分だけを返す。
+
+## AWS API Gateway モックのデプロイ
+
+1. GitHub の OIDC を信頼する IAM ロールを AWS に作り、CloudFormation・API Gateway・SAM 用 S3 バケットを操作できる権限を付ける。
+2. リポジトリの Settings > Secrets and variables > Actions > Variables に `AWS_ROLE_ARN`（ロールの ARN）を登録する。リージョンを変える場合は `AWS_REGION` も登録する（省略時は `ap-northeast-1`）。
+3. main へマージするか、Actions の「モック API デプロイ」を手動実行する。
+
+`AWS_ROLE_ARN` が未設定の間は、デプロイのワークフローは何もせずスキップする。デプロイ後、ワークフローのログに `MockApiBaseUrl`（`https://<api-id>.execute-api.<region>.amazonaws.com/dev`）が出る。
+
+手元から実行する場合は次のとおり。
+
+```bash
+python scripts/build_apigw_mock.py
+sam build --template-file infra/template.yaml
+sam deploy --stack-name pairfit-swagger-mock --resolve-s3 --capabilities CAPABILITY_IAM
+```
+
+モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。
+
+## ローカルでモックを確認する
+
+```bash
+npx @stoplight/prism-cli mock openapi/openapi.yaml
+curl http://127.0.0.1:4010/v1/home/summary?period=week
+```
+
+## 仕様を変更するとき
+
+`openapi/openapi.yaml` だけを編集し、次を実行して生成物を更新してからコミットする。
+
+```bash
+pip install -r requirements-dev.txt
+python scripts/build_apigw_mock.py
+python scripts/validate.py
+```
