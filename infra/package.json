@@ -1,0 +1,19 @@
+{
+  "name": "pairfit-swagger-infra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PairFit 開発用モック API の AWS CDK 定義",
+  "license": "UNLICENSED",
+  "scripts": {
+    "cdk:synth": "cdk synth --quiet",
+    "cdk:deploy": "cdk deploy --require-approval never"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "aws-cdk": "^2.1152.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}

@@ -14,7 +14,7 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 | `openapi/apigw-mock.yaml` | 正本から自動生成する API Gateway モック統合付きの定義 |
 | `scripts/build_apigw_mock.py` | 正本から `openapi/apigw-mock.yaml` と `docs/openapi.yaml` を生成する |
 | `scripts/validate.py` | OpenAPI の妥当性・モックレスポンスの JSON・生成物の一致・プライバシーのルールを検証する |
-| `infra/template.yaml` | AWS SAM テンプレート（ステージ `dev`） |
+| `infra/` | AWS CDK（TypeScript）によるモック API の定義（ステージ `dev`） |
 | `docs/` | Swagger UI（GitHub Pages で公開） |
 | `.github/workflows/` | CI・モック API デプロイ・Swagger UI 公開 |
 
@@ -49,9 +49,10 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 
 ## AWS API Gateway モックのデプロイ
 
-1. GitHub の OIDC を信頼する IAM ロールを AWS に作り、CloudFormation・API Gateway・SAM 用 S3 バケットを操作できる権限を付ける。
-2. リポジトリの Settings > Secrets and variables > Actions > Variables に `AWS_ROLE_ARN`（ロールの ARN）を登録する。リージョンを変える場合は `AWS_REGION` も登録する（省略時は `ap-northeast-1`）。
-3. main へマージするか、Actions の「モック API デプロイ」を手動実行する。
+1. 初回だけ、デプロイ先の AWS アカウントとリージョンで `npx cdk bootstrap aws://<アカウントID>/ap-northeast-1` を実行する（`infra/` で実行）。
+2. GitHub の OIDC を信頼する IAM ロールを AWS に作り、CDK ブートストラップのロールを引き受けられる権限を付ける。
+3. リポジトリの Settings > Secrets and variables > Actions > Variables に `AWS_ROLE_ARN`（ロールの ARN）を登録する。リージョンを変える場合は `AWS_REGION` も登録する（省略時は `ap-northeast-1`）。
+4. main へマージするか、Actions の「モック API デプロイ」を手動実行する。
 
 `AWS_ROLE_ARN` が未設定の間は、デプロイのワークフローは何もせずスキップする。デプロイ後、ワークフローのログに `MockApiBaseUrl`（`https://<api-id>.execute-api.<region>.amazonaws.com/dev`）が出る。
 
@@ -59,8 +60,10 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 
 ```bash
 python scripts/build_apigw_mock.py
-sam build --template-file infra/template.yaml
-sam deploy --stack-name pairfit-swagger-mock --resolve-s3 --capabilities CAPABILITY_IAM
+cd infra
+npm ci
+npx cdk bootstrap
+npx cdk deploy --require-approval never
 ```
 
 モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。

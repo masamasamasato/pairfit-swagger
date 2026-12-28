@@ -23,7 +23,7 @@ jobs:
         run: |
           if [ -z "$AWS_ROLE_ARN" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::GitHub Variables に AWS_ROLE_ARN が未設定のため、デプロイをスキップしました。Settings > Secrets and variables > Actions > Variables に OIDC 用 IAM ロールの ARN を登録すると、次回から自動デプロイします。"
+            echo "::notice::GitHub Variables に AWS_ROLE_ARN が未設定のため、デプロイをスキップしました。Settings > Secrets and variables > Actions > Variables に OIDC 用 IAM ロールの ARN を登録すると、次回から AWS CDK で自動デプロイします。"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
@@ -37,22 +37,24 @@ jobs:
           pip install pyyaml openapi-spec-validator jsonschema
           python scripts/build_apigw_mock.py
           python scripts/validate.py
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
       - uses: aws-actions/configure-aws-credentials@v4
         if: steps.check.outputs.configured == 'true'
         with:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - uses: aws-actions/setup-sam@v2
+      - name: CDK でデプロイ
         if: steps.check.outputs.configured == 'true'
-        with:
-          use-installer: true
-      - name: SAM でデプロイ
-        if: steps.check.outputs.configured == 'true'
+        working-directory: infra
         run: |
-          sam build --template-file infra/template.yaml
-          sam deploy --stack-name pairfit-swagger-mock --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset --no-fail-on-empty-changeset
+          npm ci
+          npx cdk deploy --require-approval never --outputs-file cdk-outputs.json
       - name: モック API の URL を表示
         if: steps.check.outputs.configured == 'true'
-        run: |
-          aws cloudformation describe-stacks --stack-name pairfit-swagger-mock \
-            --query "Stacks[0].Outputs[?OutputKey=='MockApiBaseUrl'].OutputValue" --output text
+        working-directory: infra
+        run: cat cdk-outputs.json

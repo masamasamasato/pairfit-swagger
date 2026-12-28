@@ -1,4 +1,9 @@
-.aws-sam/
-__pycache__/
 *.pyc
+.aws-sam/
 .venv/
+__pycache__/
+cdk-outputs.json
+cdk.out/
+infra/cdk.out/
+infra/node_modules/
+node_modules/
