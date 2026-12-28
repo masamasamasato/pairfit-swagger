@@ -9,10 +9,12 @@
 5. 全オペレーションにモック統合と CORS ヘッダ、全パスに OPTIONS がある
 6. ホーム・ペア連携のレスポンスに生体重（weight_kg）・BMI が含まれない
 7. example がスキーマ（enum・型）に合っている
+8. 全オペレーションに operationId と summary があり、operationId は重複しない camelCase
 """
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -98,6 +100,31 @@ def schema_errors(spec: dict, schema: dict, example) -> list[str]:
     return out
 
 
+def validate_api_names(spec: dict) -> None:
+    seen: dict[str, str] = {}
+    before = len(errors)
+    for path, item in spec.get("paths", {}).items():
+        for method, operation in item.items():
+            if method not in ("get", "put", "post", "delete", "patch", "head", "options", "trace"):
+                continue
+            label = f"{method.upper()} {path}"
+            for field in ("operationId", "summary"):
+                value = operation.get(field)
+                if not isinstance(value, str) or not value.strip():
+                    ng(f"{label}: {field} がない")
+            op_id = operation.get("operationId")
+            if not isinstance(op_id, str) or not op_id.strip():
+                continue
+            if not re.fullmatch(r"[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*", op_id):
+                ng(f"{label}: operationId {op_id!r} が camelCase でない（例：getHomeSummary）")
+            if op_id in seen:
+                ng(f"{label}: operationId {op_id} が {seen[op_id]} と重複している")
+            else:
+                seen[op_id] = label
+    if len(errors) == before:
+        ok("全オペレーションに summary と、重複しない camelCase の operationId がある")
+
+
 def main() -> int:
     print("[1] OpenAPI 3.0 検証")
     validate_openapi(SOURCE)
@@ -105,6 +132,9 @@ def main() -> int:
 
     spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
     mock = yaml.safe_load(MOCK.read_text(encoding="utf-8"))
+
+    print("[API名] operationId と summary")
+    validate_api_names(spec)
 
     print("[2] 生成物の一致")
     if DOCS_COPY.exists() and DOCS_COPY.read_bytes() == SOURCE.read_bytes():
