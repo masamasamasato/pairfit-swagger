@@ -81,3 +81,13 @@ pip install -r requirements-dev.txt
 python scripts/build_apigw_mock.py
 python scripts/validate.py
 ```
+
+## アプリ・バックエンドへの自動連携
+
+`main` の `openapi/openapi.yaml` が更新されると、[pairfit-backend](https://github.com/masamasamasato/pairfit-backend) と [pairfit-ios](https://github.com/masamasamasato/pairfit-ios) へ通知し、各リポジトリが型・Swift モデルを再生成して PR を作ります。
+
+1. GitHub の Settings > Developer settings > Fine-grained personal access tokens でトークンを作る。対象リポジトリは `pairfit-backend` と `pairfit-ios`、権限は Contents を Read and write にする。
+2. このリポジトリの Settings > Secrets and variables > Actions > Secrets に、名前 `DISPATCH_TOKEN` でそのトークンを登録する。
+3. 各リポジトリの Settings > Actions > General > Workflow permissions で「Allow GitHub Actions to create and approve pull requests」を有効にする。
+
+`DISPATCH_TOKEN` が未設定の間は、通知のワークフローは何もせずスキップします。
