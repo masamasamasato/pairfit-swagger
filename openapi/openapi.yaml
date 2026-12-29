@@ -104,6 +104,8 @@ paths:
               example:
                 code: PROFILE_NOT_FOUND
                 message: プロフィールがまだ登録されていません。
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     put:
       tags:
       - 認証・プロフィール
@@ -155,6 +157,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/me/data:
     delete:
       tags:
@@ -183,6 +187,8 @@ paths:
                 reset_at: '2026-12-28T17:00:00+09:00'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/pair:
     get:
       tags:
@@ -214,6 +220,8 @@ paths:
                   body_stage: 7
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     delete:
       tags:
       - ペア連携
@@ -245,6 +253,8 @@ paths:
               example:
                 code: PAIR_NOT_FOUND
                 message: ペア連携がありません。
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/pair/invite:
     post:
       tags:
@@ -274,13 +284,24 @@ paths:
                 message: すでにパートナーと連携しています。
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: 重複しない招待コードを発行できなかった
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: すでに登録されているデータと競合しています。
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/pair/join:
     post:
       tags:
       - ペア連携
       operationId: joinPair
       summary: 招待コードによるペア連携
-      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。
+      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。参加するには、名前・性別・身長の登録が必要。
       requestBody:
         required: true
         content:
@@ -315,25 +336,43 @@ paths:
                   area: 神奈川県
                   body_stage: 7
         '400':
-          description: 招待コードが無効・期限切れ、または自分のコード
+          description: 招待コードが無効・期限切れ、自分のコード、またはすでにペア連携済み
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: INVALID_INVITE_CODE
-                message: 招待コードが正しくないか、有効期限が切れています。
+              examples:
+                invalidInviteCode:
+                  summary: 招待コードが無効・期限切れ、または自分のコード
+                  value:
+                    code: INVALID_INVITE_CODE
+                    message: 招待コードが正しくないか、有効期限が切れています。
+                alreadyPaired:
+                  summary: すでにペア連携済み
+                  value:
+                    code: ALREADY_PAIRED
+                    message: すでにパートナーと連携しています。
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: 招待コードが見つからない
+          description: 招待コードが見つからない、またはプロフィールが未登録
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: INVITE_CODE_NOT_FOUND
-                message: 招待コードが見つかりません。
+              examples:
+                inviteCodeNotFound:
+                  summary: 招待コードが見つからない
+                  value:
+                    code: INVITE_CODE_NOT_FOUND
+                    message: 招待コードが見つかりません。
+                profileNotFound:
+                  summary: プロフィールが未登録
+                  value:
+                    code: PROFILE_NOT_FOUND
+                    message: プロフィールがまだ登録されていません。
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/home/summary:
     get:
       tags:
@@ -437,9 +476,20 @@ paths:
                     name: 横浜
                     remaining_km: 16.2
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: 期間の指定が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_PERIOD
+                message: period は week、month、start のいずれかを指定してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/weights:
     get:
       tags:
@@ -478,9 +528,18 @@ paths:
                   weight_kg: 63.4
                   updated_at: '2026-11-29T07:08:00+09:00'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: 期間の指定が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_PERIOD
+                message: period は week、month、start のいずれかを指定してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     post:
       tags:
       - 体重記録
@@ -513,11 +572,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: INVALID_WEIGHT
-                message: 体重は 0.1kg 単位で入力してください。
+              examples:
+                invalidWeight:
+                  summary: 体重の入力が不正
+                  value:
+                    code: INVALID_WEIGHT
+                    message: 体重は 0.1kg 単位で入力してください。
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/weights/{recorded_date}:
     delete:
       tags:
@@ -537,6 +606,8 @@ paths:
       responses:
         '204':
           description: 削除成功（本文なし）
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -548,6 +619,8 @@ paths:
               example:
                 code: WEIGHT_LOG_NOT_FOUND
                 message: 指定した日の体重記録が見つかりません。
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/walks:
     get:
       tags:
@@ -597,6 +670,8 @@ paths:
                   thumbnail_url: null
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     post:
       tags:
       - 散歩セッション
@@ -678,6 +753,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/walks/{walk_id}:
     get:
       tags:
@@ -727,10 +804,14 @@ paths:
                   - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
                     media_type: photo
                     url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/WalkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     delete:
       tags:
       - 散歩セッション
@@ -742,10 +823,14 @@ paths:
       responses:
         '204':
           description: 削除成功（本文なし）
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/WalkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/spots:
     get:
       tags:
@@ -795,6 +880,8 @@ paths:
                   media: []
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     post:
       tags:
       - スポット・メディア
@@ -839,6 +926,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/spots/{spot_id}:
     patch:
       tags:
@@ -893,6 +982,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/SpotNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
     delete:
       tags:
       - スポット・メディア
@@ -904,10 +995,14 @@ paths:
       responses:
         '204':
           description: 削除成功（本文なし）
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/SpotNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/media/presigned-upload:
     post:
       tags:
@@ -944,16 +1039,26 @@ paths:
                 s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg
                 expires_in_sec: 900
         '400':
-          description: 対応していないファイル形式
+          description: 対応していないファイル形式、または入力値が不正
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: UNSUPPORTED_CONTENT_TYPE
-                message: 対応していないファイル形式です。
+              examples:
+                unsupportedContentType:
+                  summary: 対応していないファイル形式
+                  value:
+                    code: UNSUPPORTED_CONTENT_TYPE
+                    message: 対応していないファイル形式です。
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/travel-challenges:
     get:
       tags:
@@ -1098,6 +1203,10 @@ paths:
                     passed_by_partner: false
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /v1/travel-challenges/{course_id}/activate:
     put:
       tags:
@@ -1163,14 +1272,24 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: コース ID が存在しない
+          description: コース ID が存在しない、またはプロフィールが未登録
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: COURSE_NOT_FOUND
-                message: 指定したコースが見つかりません。
+              examples:
+                courseNotFound:
+                  summary: コース ID が存在しない
+                  value:
+                    code: COURSE_NOT_FOUND
+                    message: 指定したコースが見つかりません。
+                profileNotFound:
+                  summary: プロフィールが未登録
+                  value:
+                    code: PROFILE_NOT_FOUND
+                    message: プロフィールがまだ登録されていません。
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     cognitoJwt:
@@ -1245,6 +1364,24 @@ components:
           example:
             code: SPOT_NOT_FOUND
             message: スポットが見つかりません。
+    ProfileNotFound:
+      description: プロフィールが未登録
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: PROFILE_NOT_FOUND
+            message: プロフィールがまだ登録されていません。
+    InternalServerError:
+      description: サーバー内部エラー
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INTERNAL_SERVER_ERROR
+            message: サーバーでエラーが発生しました。時間をおいて再度お試しください。
   schemas:
     Error:
       type: object
