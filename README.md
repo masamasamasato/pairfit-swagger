@@ -58,11 +58,32 @@ npm run mock
 - ベースURL：`http://localhost:4010`（iOSシミュレータからは `http://localhost:4010/v1/...`）
 - 認証：`Authorization` ヘッダーに任意の値を付ける（例：`Authorization: Bearer mock-token`）。ヘッダーがなければ 401 を返す。
 
+- iPhone 実機と Mac を同じ Wi-Fi につなぎ、`npm run mock -- --host 0.0.0.0` で起動する。
+- アプリの接続先には、起動時に表示される「iPhoneからの接続先（候補）」のいずれかを指定する。
+- この起動方法では同じネットワークの他の端末からも接続できるため、信頼できる Wi-Fi でのみ使用する。
+
+<details>
+<summary>待ち受けアドレスとポートの変更</summary>
+
+既定では `127.0.0.1` のポート `4010` で待ち受ける。起動時に `--host` と `--port` で変更できる。
+
+```bash
+npm run mock -- --host 0.0.0.0 --port 4020
+```
+
+- `--host 0.0.0.0` の場合、Mac の LAN の IP アドレスと `<ホスト名>.local` を使った URL を表示する。取得できなかった方は表示しない。
+- 表示された URL の後ろに、各APIのパスを付ける。例：`http://My-Mac.local:4010/v1/me`
+- iPhone から接続できない場合は、次の許可設定を確認する。
+  - Mac のファイアウォール：Python の受信接続
+  - iPhone の「設定」：アプリのローカルネットワークへのアクセス
+
+</details>
+
 <details>
 <summary>エラーレスポンスと動作確認</summary>
 
 `openapi/openapi.yaml` を読み込み、各APIに対して API Gateway モックと同じ成功レスポンスを返す。仕様書を変更したときはサーバーを再起動する。停止は Ctrl+C。
-同じPC上からだけ接続できる。
+既定の `127.0.0.1` では、同じPC上からだけ接続できる。
 
 エラー例は `Prefer: code=<ステータス>` で指定する。指定できるのは、`openapi/openapi.yaml` の該当APIに定義されたステータスだけである。
 同じステータスに複数の例がある場合は、指定がなければ最初の例を返す。別の例は `Prefer: code=404, example=profileNotFound` のように `examples` の名前で指定する。

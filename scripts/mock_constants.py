@@ -1,7 +1,19 @@
 # ローカルモックの待ち受けポート（番）
 MOCK_PORT = 4010
-# 同じPC（iOSシミュレータを含む）からだけ接続できる待ち受けアドレス
+# 既定の待ち受けアドレス。同じPC（iOSシミュレータを含む）からだけ接続できる
 MOCK_HOST = "127.0.0.1"
+# すべてのIPv4ネットワークで待ち受けるアドレス
+MOCK_ALL_HOSTS = "0.0.0.0"
+LOOPBACK_NAME = "localhost"
+MIN_PORT = 1
+MAX_PORT = 65535
+
+# Mac の有線LAN・Wi-Fi（en）とインターネット共有（bridge）のインターフェース
+MACOS_LAN_INTERFACES = ("en", "bridge")
+# ネットワーク情報を取得するコマンドのタイムアウト（秒）
+COMMAND_TIMEOUT_SECONDS = 2
+# 既定の経路で使う自分のIPアドレスを調べるためのUDP宛先（文書用アドレス、送信はしない）
+ROUTE_PROBE_ADDRESS = ("192.0.2.1", 9)
 
 # 本文なしの成功ステータス
 HTTP_NO_CONTENT = 204
@@ -20,3 +32,8 @@ STARTUP_POLL_LIMIT = 50
 CURL_TIMEOUT_SECONDS = 10
 # 動作確認の対象となるAPIの数（件）
 EXPECTED_API_COUNT = 22
+
+# 起動引数が不正なときの終了コード
+ARGUMENT_ERROR_CODE = 2
+# 成功ステータス
+HTTP_OK = 200
