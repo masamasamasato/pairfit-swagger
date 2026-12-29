@@ -234,9 +234,17 @@ def main() -> int:
             for code, resp in operation.get("responses", {}).items():
                 if code.startswith(("4", "5")):
                     resolved = resolve(spec, resp)
-                    has_example, ex = example_of(resolved)
-                    if not has_example or not isinstance(ex, dict) or "code" not in ex or "message" not in ex:
-                        ng(f"{method.upper()} {path}: {code} のエラー example がない")
+                    content = (resolved.get("content") or {}).get("application/json") or {}
+                    list_examples = [ex.get("value") for ex in (content.get("examples") or {}).values()]
+                    if "example" in content or not list_examples:
+                        list_examples.append(content.get("example"))
+                    for ex in list_examples:
+                        if not isinstance(ex, dict) or "code" not in ex or "message" not in ex:
+                            ng(f"{method.upper()} {path}: {code} のエラー example がない")
+                            continue
+                        list_errors = schema_errors(spec, content["schema"], ex)
+                        if list_errors:
+                            ng(f"{method.upper()} {path}: {code} のエラー example がスキーマに合わない: {list_errors[:3]}")
     ok("エラーレスポンスの example を確認")
 
     print("[5] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")

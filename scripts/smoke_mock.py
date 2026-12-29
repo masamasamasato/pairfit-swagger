@@ -90,6 +90,24 @@ def run_checks():
                         spec, method, path, error_response, error_code,
                         LIST_AUTH_HEADERS + [f"Prefer: code={error_code}"],
                     )
+            for error_status, error_response in operation["responses"].items():
+                if not error_status.startswith(("4", "5")):
+                    continue
+                content = resolve(spec, error_response)["content"]["application/json"]
+                for example_name, example in (content.get("examples") or {}).items():
+                    status, body = request(
+                        method, path,
+                        LIST_AUTH_HEADERS + [f"Prefer: code={error_status}, example={example_name}"],
+                    )
+                    case_name = f"ケース{case_number}：{method.upper()} {template} で {error_status} の {example_name} を指定するとき"
+                    assert status == int(error_status), f"{case_name}、ステータス {status}、期待値 {error_status}"
+                    actual_error = json.loads(body)
+                    assert actual_error == example["value"], (
+                        f"{case_name}、JSON {actual_error}、期待値 {example['value']}"
+                    )
+                    list_errors = schema_errors(spec, content["schema"], actual_error)
+                    assert not list_errors, f"{case_name}、スキーマと一致しません: {list_errors}"
+
             if operation.get("security", spec.get("security", [])):
                 no_auth_status, no_auth_body = request(method, path, [])
                 assert no_auth_status == HTTP_UNAUTHORIZED, f"{method} {path}: 認証なしで {no_auth_status} が返りました"

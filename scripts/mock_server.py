@@ -97,7 +97,18 @@ class MockHandler(BaseHTTPRequestHandler):
                 HTTP_BAD_REQUEST,
                 {"code": "INVALID_REQUEST", "message": f"このAPIには {code} のレスポンスが定義されていません。"},
             )
-        return self.send_json(int(code), response_example(response))
+        example_match = re.search(r"(?:^|,)\s*example\s*=\s*([^,\s]*)", prefer)
+        if not example_match:
+            return self.send_json(int(code), response_example(response))
+        example_name = example_match.group(1)
+        content = (resolve_response(response).get("content") or {}).get("application/json") or {}
+        map_examples = content.get("examples") or {}
+        if example_name not in map_examples:
+            return self.send_json(
+                HTTP_BAD_REQUEST,
+                {"code": "INVALID_REQUEST", "message": f"このAPIの {code} には {example_name} の例が定義されていません。"},
+            )
+        return self.send_json(int(code), map_examples[example_name]["value"])
 
     do_GET = handle_api
     do_POST = handle_api

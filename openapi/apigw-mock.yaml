@@ -127,6 +127,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -203,6 +205,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -287,6 +291,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -374,6 +380,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -440,6 +448,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -535,6 +545,27 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: 重複しない招待コードを発行できなかった
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CONFLICT
+                message: すでに登録されているデータと競合しています。
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -587,7 +618,7 @@ paths:
       - ペア連携
       operationId: joinPair
       summary: 招待コードによるペア連携
-      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。
+      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。参加するには、名前・性別・身長の登録が必要。
       requestBody:
         required: true
         content:
@@ -632,14 +663,22 @@ paths:
               schema:
                 type: string
         '400':
-          description: 招待コードが無効・期限切れ、または自分のコード
+          description: 招待コードが無効・期限切れ、自分のコード、またはすでにペア連携済み
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: INVALID_INVITE_CODE
-                message: 招待コードが正しくないか、有効期限が切れています。
+              examples:
+                invalidInviteCode:
+                  summary: 招待コードが無効・期限切れ、または自分のコード
+                  value:
+                    code: INVALID_INVITE_CODE
+                    message: 招待コードが正しくないか、有効期限が切れています。
+                alreadyPaired:
+                  summary: すでにペア連携済み
+                  value:
+                    code: ALREADY_PAIRED
+                    message: すでにパートナーと連携しています。
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -653,14 +692,22 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: 招待コードが見つからない
+          description: 招待コードが見つからない、またはプロフィールが未登録
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: INVITE_CODE_NOT_FOUND
-                message: 招待コードが見つかりません。
+              examples:
+                inviteCodeNotFound:
+                  summary: 招待コードが見つからない
+                  value:
+                    code: INVITE_CODE_NOT_FOUND
+                    message: 招待コードが見つかりません。
+                profileNotFound:
+                  summary: プロフィールが未登録
+                  value:
+                    code: PROFILE_NOT_FOUND
+                    message: プロフィールがまだ登録されていません。
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -671,6 +718,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -830,9 +879,30 @@ paths:
               schema:
                 type: string
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: 期間の指定が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_PERIOD
+                message: period は week、month、start のいずれかを指定してください。
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -929,9 +999,28 @@ paths:
               schema:
                 type: string
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: 期間の指定が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_PERIOD
+                message: period は week、month、start のいずれかを指定してください。
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -989,9 +1078,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: INVALID_WEIGHT
-                message: 体重は 0.1kg 単位で入力してください。
+              examples:
+                invalidWeight:
+                  summary: 体重の入力が不正
+                  value:
+                    code: INVALID_WEIGHT
+                    message: 体重は 0.1kg 単位で入力してください。
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -1004,6 +1101,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1081,6 +1180,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1102,6 +1203,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1214,6 +1317,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1320,6 +1425,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1425,10 +1532,14 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/WalkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1465,10 +1576,14 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/WalkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1574,6 +1689,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1643,6 +1760,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1753,6 +1872,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/SpotNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1789,10 +1910,14 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/SpotNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -1885,14 +2010,22 @@ paths:
               schema:
                 type: string
         '400':
-          description: 対応していないファイル形式
+          description: 対応していないファイル形式、または入力値が不正
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: UNSUPPORTED_CONTENT_TYPE
-                message: 対応していないファイル形式です。
+              examples:
+                unsupportedContentType:
+                  summary: 対応していないファイル形式
+                  value:
+                    code: UNSUPPORTED_CONTENT_TYPE
+                    message: 対応していないファイル形式です。
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -1905,6 +2038,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -2105,6 +2240,10 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ProfileNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -2226,14 +2365,22 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: コース ID が存在しない
+          description: コース ID が存在しない、またはプロフィールが未登録
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: COURSE_NOT_FOUND
-                message: 指定したコースが見つかりません。
+              examples:
+                courseNotFound:
+                  summary: コース ID が存在しない
+                  value:
+                    code: COURSE_NOT_FOUND
+                    message: 指定したコースが見つかりません。
+                profileNotFound:
+                  summary: プロフィールが未登録
+                  value:
+                    code: PROFILE_NOT_FOUND
+                    message: プロフィールがまだ登録されていません。
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -2244,6 +2391,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
         type: mock
         passthroughBehavior: when_no_templates
@@ -2402,6 +2551,44 @@ components:
           example:
             code: SPOT_NOT_FOUND
             message: スポットが見つかりません。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
+    ProfileNotFound:
+      description: プロフィールが未登録
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: PROFILE_NOT_FOUND
+            message: プロフィールがまだ登録されていません。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
+    InternalServerError:
+      description: サーバー内部エラー
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INTERNAL_SERVER_ERROR
+            message: サーバーでエラーが発生しました。時間をおいて再度お試しください。
       headers:
         Access-Control-Allow-Origin:
           schema:

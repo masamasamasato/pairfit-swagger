@@ -65,6 +65,7 @@ npm run mock
 同じPC上からだけ接続できる。
 
 エラー例は `Prefer: code=<ステータス>` で指定する。指定できるのは、`openapi/openapi.yaml` の該当APIに定義されたステータスだけである。
+同じステータスに複数の例がある場合は、指定がなければ最初の例を返す。別の例は `Prefer: code=404, example=profileNotFound` のように `examples` の名前で指定する。
 
 ```bash
 curl -i http://localhost:4010/v1/home/summary?period=week -H 'Authorization: Bearer mock-token'
