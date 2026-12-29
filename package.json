@@ -1,0 +1,8 @@
+{
+  "name": "pairfit-swagger",
+  "private": true,
+  "scripts": {
+    "mock": "python3 scripts/mock_server.py",
+    "test:mock": "python3 scripts/smoke_mock.py"
+  }
+}

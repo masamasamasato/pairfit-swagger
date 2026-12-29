@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""openapi/openapi.yaml の example を返すローカルモックサーバー。"""
+import json
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+import yaml
+
+from build_apigw_mock import METHODS, SOURCE, success_response
+from mock_constants import (
+    HTTP_BAD_REQUEST,
+    HTTP_NOT_FOUND,
+    HTTP_NO_CONTENT,
+    HTTP_UNAUTHORIZED,
+    MOCK_HOST,
+    MOCK_PORT,
+)
+
+spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
+MAP_CORS_BY_HEADER = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+}
+
+
+def resolve_response(response: dict) -> dict:
+    ref = response.get("$ref")
+    if not ref:
+        return response
+    return spec["components"]["responses"][ref.rsplit("/", 1)[-1]]
+
+
+def response_example(response: dict):
+    content = (resolve_response(response).get("content") or {}).get("application/json") or {}
+    if content.get("example") is not None:
+        return content["example"]
+    if content.get("examples"):
+        return next(iter(content["examples"].values())).get("value")
+    return None
+
+
+list_routes = [
+    (method.upper(), re.compile(re.sub(r"\{[^}]+\}", "[^/]+", path)), operation)
+    for path, path_item in spec["paths"].items()
+    for method, operation in path_item.items()
+    if method in METHODS and method != "options"
+]
+UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+
+
+class MockHandler(BaseHTTPRequestHandler):
+    def send_json(self, status: int, body=None):
+        payload = b""
+        if status != HTTP_NO_CONTENT and body is not None:
+            payload = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        for name, header_value in MAP_CORS_BY_HEADER.items():
+            self.send_header(name, header_value)
+        if status != HTTP_NO_CONTENT:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_OPTIONS(self):
+        self.send_json(HTTP_NO_CONTENT)
+
+    def handle_api(self):
+        request_path = urlsplit(self.path).path
+        operation = next(
+            (
+                route_operation
+                for method, pattern, route_operation in list_routes
+                if method == self.command and pattern.fullmatch(request_path)
+            ),
+            None,
+        )
+        if operation is None:
+            return self.send_json(HTTP_NOT_FOUND, {"code": "NOT_FOUND", "message": "該当するAPIが見つかりません。"})
+
+        list_security = operation.get("security", spec.get("security", []))
+        if list_security and "Authorization" not in self.headers:
+            return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
+
+        prefer = self.headers.get("Prefer", "")
+        match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
+        if not match:
+            code, example = success_response(operation)
+            return self.send_json(int(code), example)
+
+        code = match.group(1)
+        response = operation["responses"].get(code)
+        if response is None:
+            return self.send_json(
+                HTTP_BAD_REQUEST,
+                {"code": "INVALID_REQUEST", "message": f"このAPIには {code} のレスポンスが定義されていません。"},
+            )
+        return self.send_json(int(code), response_example(response))
+
+    do_GET = handle_api
+    do_POST = handle_api
+    do_PUT = handle_api
+    do_PATCH = handle_api
+    do_DELETE = handle_api
+
+
+if __name__ == "__main__":
+    server = ThreadingHTTPServer((MOCK_HOST, MOCK_PORT), MockHandler)
+    print(f"ローカルモック: http://localhost:{MOCK_PORT}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        server.server_close()

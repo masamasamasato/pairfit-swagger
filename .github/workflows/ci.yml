@@ -22,6 +22,8 @@ jobs:
           git diff --exit-code -- openapi/apigw-mock.yaml docs/openapi.yaml
       - name: 検証スクリプトを実行
         run: python scripts/validate.py
+      - name: ローカルモックを起動して全APIのレスポンスを検証
+        run: npm run test:mock
 
   cdk-synth:
     name: CDK でモック API のテンプレートを生成

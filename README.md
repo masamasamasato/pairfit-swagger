@@ -47,6 +47,35 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 
 ホームとパートナー向けのレスポンスは、生体重・BMI を返さず、体型ステージ（1〜10）と差分だけを返す。
 
+## ローカルモック
+
+初回は `pip install -r requirements-dev.txt` を実行してから起動する。
+
+```bash
+npm run mock
+```
+
+- ベースURL：`http://localhost:4010`（iOSシミュレータからは `http://localhost:4010/v1/...`）
+- 認証：`Authorization` ヘッダーに任意の値を付ける（例：`Authorization: Bearer mock-token`）。ヘッダーがなければ 401 を返す。
+
+<details>
+<summary>エラーレスポンスと動作確認</summary>
+
+`openapi/openapi.yaml` を読み込み、各APIに対して API Gateway モックと同じ成功レスポンスを返す。仕様書を変更したときはサーバーを再起動する。停止は Ctrl+C。
+同じPC上からだけ接続できる。
+
+エラー例は `Prefer: code=<ステータス>` で指定する。指定できるのは、`openapi/openapi.yaml` の該当APIに定義されたステータスだけである。
+
+```bash
+curl -i http://localhost:4010/v1/home/summary?period=week -H 'Authorization: Bearer mock-token'
+curl -i http://localhost:4010/v1/me -H 'Authorization: Bearer mock-token' -H 'Prefer: code=404'
+npm run test:mock
+```
+
+`npm run test:mock` はサーバーを起動して全22 APIを検証し、終了時に停止する。実行前に、手動で起動したサーバーは止めておく。
+
+</details>
+
 ## AWS API Gateway モックのデプロイ
 
 1. 初回だけ、デプロイ先の AWS アカウントとリージョンで `npx cdk bootstrap aws://<アカウントID>/ap-northeast-1` を実行する（`infra/` で実行）。
@@ -67,13 +96,6 @@ npx cdk deploy --require-approval never
 ```
 
 モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。
-
-## ローカルでモックを確認する
-
-```bash
-npx @stoplight/prism-cli mock openapi/openapi.yaml
-curl http://127.0.0.1:4010/v1/home/summary?period=week
-```
 
 ## 仕様を変更するとき
 
