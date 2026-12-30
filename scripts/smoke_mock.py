@@ -116,6 +116,21 @@ def run_checks():
             print(f"ケース{case_number}：{method.upper()} {template} のとき、OpenAPIと一致するレスポンスであることを確認する")
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
 
+    home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
+    me_stage = spec["paths"]["/v1/me"]["get"]["responses"]["200"]["content"]["application/json"]["example"]["body_stage"]
+    for period in ("week", "month", "start"):
+        status, body = request("GET", f"/v1/home/summary?period={period}", LIST_AUTH_HEADERS)
+        assert status == 200, f"GET /v1/home/summary?period={period}: ステータス {status}、本文 {body}"
+        actual = json.loads(body)
+        expected = home["example"] if period == "week" else home["x-period-examples"][period]["value"]
+        assert actual == expected, f"GET /v1/home/summary?period={period}: JSONが example と異なります: {body}"
+        assert actual["period"] == period, f"GET /v1/home/summary?period={period}: period が {actual['period']}"
+        assert actual["me"]["body_stage"] == me_stage, (
+            f"GET /v1/home/summary?period={period}: me.body_stage {actual['me']['body_stage']} が /v1/me の {me_stage} と違う"
+        )
+        print(f"ケース{case_number}：GET /v1/home/summary?period={period} のとき、期間と体型ステージが example と一致することを確認する")
+        case_number += 1
+
 
 def is_listening() -> bool:
     try:

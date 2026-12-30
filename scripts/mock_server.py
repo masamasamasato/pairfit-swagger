@@ -3,7 +3,7 @@
 import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
@@ -50,6 +50,24 @@ list_routes = [
 UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
 
 
+def period_example(operation: dict, request_target: str, default_example):
+    """period クエリがあるホーム集計は、同じ期間の example を返す。体型ステージは期間で変えない。"""
+    period = parse_qs(urlsplit(request_target).query).get("period", [None])[0]
+    if not period or not isinstance(default_example, dict) or "period" not in default_example:
+        return default_example
+    if default_example.get("period") == period:
+        return default_example
+    responses = operation.get("responses") or {}
+    success = next((responses[code] for code in ("200", "201") if code in responses), None)
+    content = ((success or {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("x-period-examples") or {}).get(period)
+    if isinstance(named, dict) and isinstance(named.get("value"), dict):
+        named = named["value"]
+    if isinstance(named, dict) and named.get("period") == period:
+        return named
+    return default_example
+
+
 class MockHandler(BaseHTTPRequestHandler):
     def send_json(self, status: int, body=None):
         payload = b""
@@ -88,7 +106,7 @@ class MockHandler(BaseHTTPRequestHandler):
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
         if not match:
             code, example = success_response(operation)
-            return self.send_json(int(code), example)
+            return self.send_json(int(code), period_example(operation, self.path, example))
 
         code = match.group(1)
         response = operation["responses"].get(code)

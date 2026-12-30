@@ -10,6 +10,7 @@
 6. ホーム・ペア連携のレスポンスに生体重（weight_kg）・BMI が含まれない
 7. example がスキーマ（enum・型）に合っている
 8. 全オペレーションに operationId と summary があり、operationId は重複しない camelCase
+9. ホーム集計の体型ステージが GET /v1/me と GET /v1/pair に一致し、week/month/start で同じ
 """
 from __future__ import annotations
 
@@ -247,7 +248,40 @@ def main() -> int:
                             ng(f"{method.upper()} {path}: {code} のエラー example がスキーマに合わない: {list_errors[:3]}")
     ok("エラーレスポンスの example を確認")
 
-    print("[5] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
+    print("[5] 体型ステージ（今の体型。期間や API で食い違わない）")
+    _, me_example = example_of(resolve(spec, spec["paths"]["/v1/me"]["get"]["responses"]["200"]))
+    _, pair_example = example_of(resolve(spec, spec["paths"]["/v1/pair"]["get"]["responses"]["200"]))
+    home_content = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
+    home_examples = [home_content.get("example")]
+    for item in (home_content.get("x-period-examples") or {}).values():
+        home_examples.append(item.get("value") if isinstance(item, dict) and "value" in item else item)
+    expected_me_stage = me_example.get("body_stage")
+    expected_partner_stage = (pair_example.get("partner") or {}).get("body_stage")
+    for home_example in home_examples:
+        if not isinstance(home_example, dict):
+            ng("GET /v1/home/summary: 成功 example がない")
+            continue
+        period = home_example.get("period")
+        me_stage = (home_example.get("me") or {}).get("body_stage")
+        partner_stage = (home_example.get("partner") or {}).get("body_stage")
+        if me_stage != expected_me_stage:
+            ng(f"GET /v1/home/summary period={period}: me.body_stage {me_stage} が GET /v1/me の {expected_me_stage} と違う")
+        elif partner_stage != expected_partner_stage:
+            ng(f"GET /v1/home/summary period={period}: partner.body_stage {partner_stage} が GET /v1/pair の {expected_partner_stage} と違う")
+        else:
+            ok(f"GET /v1/home/summary period={period}: 体型ステージがプロフィールと一致")
+        schema = home_content.get("schema")
+        if schema:
+            list_errors = schema_errors(spec, schema, home_example)
+            if list_errors:
+                ng(f"GET /v1/home/summary period={period}: example がスキーマに合わない: {list_errors[:3]}")
+    periods = {example.get("period") for example in home_examples if isinstance(example, dict)}
+    if periods != {"week", "month", "start"}:
+        ng(f"GET /v1/home/summary: 期間 example が week/month/start ではない {sorted(periods)}")
+    else:
+        ok("GET /v1/home/summary: week/month/start の example がある")
+
+    print("[6] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
     for path in PRIVACY_PATHS:
         for method, operation in spec["paths"][path].items():
             if method not in METHODS:
