@@ -139,6 +139,14 @@ def run_checks():
         print(f"ケース{case_number}：GET /v1/home/summary?period={period} のとき、期間と体型ステージが example と一致することを確認する")
         case_number += 1
 
+    invalid_period = spec["paths"]["/v1/home/summary"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
+    for path in ("/v1/home/summary?period=foo", "/v1/weights?period=foo"):
+        status, body = request("GET", path, LIST_AUTH_HEADERS)
+        assert status == 400, f"GET {path}: ステータス {status}、期待値 400、本文 {body}"
+        assert json.loads(body) == invalid_period, f"GET {path}: JSONが INVALID_PERIOD の example と異なります: {body}"
+        print(f"ケース{case_number}：GET {path} のとき、400 INVALID_PERIOD を返すことを確認する")
+        case_number += 1
+
 
 def is_listening() -> bool:
     try:

@@ -1028,8 +1028,32 @@ paths:
         type: mock
         passthroughBehavior: when_no_templates
         requestTemplates:
-          application/json: '{"statusCode":200}'
-          application/x-www-form-urlencoded: '{"statusCode":200}'
+          application/json: '#set($period = $input.params(''period''))
+
+            #if($period == '''' || $period == ''week'' || $period == ''month'' || $period == ''start'')
+
+            {"statusCode":200}
+
+            #else
+
+            {"statusCode":400}
+
+            #end
+
+            '
+          application/x-www-form-urlencoded: '#set($period = $input.params(''period''))
+
+            #if($period == '''' || $period == ''week'' || $period == ''month'' || $period == ''start'')
+
+            {"statusCode":200}
+
+            #else
+
+            {"statusCode":400}
+
+            #end
+
+            '
         responses:
           default:
             statusCode: '200'
@@ -1048,13 +1072,22 @@ paths:
 
                 {"period":"start","period_start_date":"2026-11-01","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-1.4,"distance_km":52.0},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.9,"distance_km":44.5},"lead":{"weight":{"leader":"me","diff_kg":0.5},"distance":{"leader":"me","diff_km":7.5}},"weight_series":[{"date":"2026-11-01","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-11-29","me_change_kg":-0.8,"partner_change_kg":-0.4},{"date":"2026-12-27","me_change_kg":-1.4,"partner_change_kg":-0.9}],"distance_series":[{"date":"2026-11-01","me_distance_km":0.0,"partner_distance_km":0.0},{"date":"2026-11-29","me_distance_km":22.4,"partner_distance_km":19.8},{"date":"2026-12-27","me_distance_km":52.0,"partner_distance_km":44.5}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
 
-                #else
+                #elseif($period == ''week'' || $period == '''')
 
                 {"period":"week","period_start_date":"2026-12-21","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-0.6,"distance_km":12.4},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.4,"distance_km":9.8},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"me","diff_km":2.6}},"weight_series":[{"date":"2026-12-21","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-22","me_change_kg":-0.1,"partner_change_kg":-0.1},{"date":"2026-12-23","me_change_kg":-0.2,"partner_change_kg":-0.1},{"date":"2026-12-24","me_change_kg":-0.3,"partner_change_kg":-0.2},{"date":"2026-12-25","me_change_kg":-0.4,"partner_change_kg":-0.3},{"date":"2026-12-26","me_change_kg":-0.5,"partner_change_kg":-0.3},{"date":"2026-12-27","me_change_kg":-0.6,"partner_change_kg":-0.4}],"distance_series":[{"date":"2026-12-21","me_distance_km":1.8,"partner_distance_km":0.0},{"date":"2026-12-22","me_distance_km":3.6,"partner_distance_km":3.2},{"date":"2026-12-23","me_distance_km":5.1,"partner_distance_km":3.2},{"date":"2026-12-24","me_distance_km":6.9,"partner_distance_km":5.5},{"date":"2026-12-25","me_distance_km":8.7,"partner_distance_km":7.1},{"date":"2026-12-26","me_distance_km":10.2,"partner_distance_km":8.4},{"date":"2026-12-27","me_distance_km":12.4,"partner_distance_km":9.8}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
 
                 #end
 
                 '
+          '400':
+            statusCode: '400'
+            selectionPattern: '400'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
+            responseTemplates:
+              application/json: '{"code":"INVALID_PERIOD","message":"period は week、month、start のいずれかを指定してください。"}'
     options:
       tags:
       - CORS
@@ -1162,8 +1195,32 @@ paths:
         type: mock
         passthroughBehavior: when_no_templates
         requestTemplates:
-          application/json: '{"statusCode":200}'
-          application/x-www-form-urlencoded: '{"statusCode":200}'
+          application/json: '#set($period = $input.params(''period''))
+
+            #if($period == '''' || $period == ''week'' || $period == ''month'' || $period == ''start'')
+
+            {"statusCode":200}
+
+            #else
+
+            {"statusCode":400}
+
+            #end
+
+            '
+          application/x-www-form-urlencoded: '#set($period = $input.params(''period''))
+
+            #if($period == '''' || $period == ''week'' || $period == ''month'' || $period == ''start'')
+
+            {"statusCode":200}
+
+            #else
+
+            {"statusCode":400}
+
+            #end
+
+            '
         responses:
           default:
             statusCode: '200'
@@ -1173,6 +1230,15 @@ paths:
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"period":"month","latest_weight_kg":62.0,"change_kg":-1.4,"target_weight_kg":58.0,"records":[{"recorded_date":"2026-12-27","weight_kg":62.0,"updated_at":"2026-12-27T07:10:00+09:00"},{"recorded_date":"2026-12-20","weight_kg":62.3,"updated_at":"2026-12-20T07:05:00+09:00"},{"recorded_date":"2026-12-13","weight_kg":62.8,"updated_at":"2026-12-13T07:02:00+09:00"},{"recorded_date":"2026-12-06","weight_kg":63.1,"updated_at":"2026-12-06T07:15:00+09:00"},{"recorded_date":"2026-11-29","weight_kg":63.4,"updated_at":"2026-11-29T07:08:00+09:00"}]}'
+          '400':
+            statusCode: '400'
+            selectionPattern: '400'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
+            responseTemplates:
+              application/json: '{"code":"INVALID_PERIOD","message":"period は week、month、start のいずれかを指定してください。"}'
     post:
       tags:
       - 体重記録

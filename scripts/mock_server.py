@@ -50,6 +50,31 @@ list_routes = [
 UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
 
 
+VALID_PERIODS = {"week", "month", "start"}
+
+
+def operation_uses_period(operation: dict) -> bool:
+    for parameter in operation.get("parameters") or []:
+        ref = parameter.get("$ref", "")
+        if ref.endswith("/Period") or parameter.get("name") == "period":
+            return True
+    return False
+
+
+def invalid_period_error(operation: dict, request_target: str):
+    """period が week / month / start 以外なら、仕様どおり 400 の example を返す。"""
+    if not operation_uses_period(operation):
+        return None
+    periods = parse_qs(urlsplit(request_target).query).get("period")
+    if not periods or periods[0] in VALID_PERIODS:
+        return None
+    response = (operation.get("responses") or {}).get("400")
+    return response_example(response) if response else {
+        "code": "INVALID_PERIOD",
+        "message": "period は week、month、start のいずれかを指定してください。",
+    }
+
+
 def period_example(operation: dict, request_target: str, default_example):
     """period クエリがあるホーム集計は、同じ期間の example を返す。体型ステージは期間で変えない。"""
     period = parse_qs(urlsplit(request_target).query).get("period", [None])[0]
@@ -105,6 +130,9 @@ class MockHandler(BaseHTTPRequestHandler):
         prefer = self.headers.get("Prefer", "")
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
         if not match:
+            period_error = invalid_period_error(operation, self.path)
+            if period_error is not None:
+                return self.send_json(HTTP_BAD_REQUEST, period_error)
             code, example = success_response(operation)
             return self.send_json(int(code), period_example(operation, self.path, example))
 

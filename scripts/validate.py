@@ -24,7 +24,13 @@ from jsonschema import Draft4Validator
 from openapi_spec_validator import OpenAPIV30SpecValidator
 from openapi_spec_validator.readers import read_from_filename
 
-from build_apigw_mock import home_period_examples, home_summary_response_template, to_mock_json
+from build_apigw_mock import (
+    PERIOD_REQUEST_TEMPLATE,
+    home_period_examples,
+    home_summary_response_template,
+    operation_uses_period,
+    to_mock_json,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "openapi" / "openapi.yaml"
@@ -182,14 +188,24 @@ def main() -> int:
             if not integ or integ.get("type") != "mock":
                 ng(f"{label}: モック統合がない")
                 continue
-            try:
-                req = json.loads(integ["requestTemplates"]["application/json"])
-                if str(req.get("statusCode")) != code:
-                    ng(f"{label}: requestTemplates の statusCode が {code} でない")
+            request_template = integ["requestTemplates"]["application/json"]
+            if operation_uses_period(operation):
+                if request_template != PERIOD_REQUEST_TEMPLATE:
+                    ng(f"{label}: 不正な period を 400 にする requestTemplates がない")
                     continue
-            except Exception as exc:  # noqa: BLE001
-                ng(f"{label}: requestTemplates を JSON としてパースできない: {exc}")
-                continue
+                period_error = (integ.get("responses") or {}).get("400") or {}
+                if period_error.get("statusCode") != "400" or period_error.get("selectionPattern") != "400":
+                    ng(f"{label}: 不正な period の統合レスポンスが 400 でない")
+                    continue
+            else:
+                try:
+                    req = json.loads(request_template)
+                    if str(req.get("statusCode")) != code:
+                        ng(f"{label}: requestTemplates の statusCode が {code} でない")
+                        continue
+                except Exception as exc:  # noqa: BLE001
+                    ng(f"{label}: requestTemplates を JSON としてパースできない: {exc}")
+                    continue
 
             default = integ["responses"]["default"]
             if default.get("statusCode") != code:
