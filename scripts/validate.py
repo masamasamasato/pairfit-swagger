@@ -11,6 +11,7 @@
 7. example がスキーマ（enum・型）に合っている
 8. 全オペレーションに operationId と summary があり、operationId は重複しない camelCase
 9. ホーム集計の体型ステージが GET /v1/me と GET /v1/pair に一致し、week/month/start で同じ
+10. GET /v1/me の BMI と体型ステージが、身長・体重とバックエンドの境界に一致する
 """
 from __future__ import annotations
 
@@ -321,7 +322,44 @@ def main() -> int:
     else:
         ok("GET /v1/home/summary: week/month/start の example がある")
 
-    print("[6] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
+    print("[6] BMI と体型ステージ（バックエンドの境界）")
+    bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
+
+    def body_stage_for(weight, height):
+        bmi = weight / (height / 100) ** 2
+        return bmi, max(1, sum(1 for bound in bounds if bmi >= bound))
+
+    for label, path, method in (
+        ("GET /v1/me", "/v1/me", "get"),
+        ("PUT /v1/me", "/v1/me", "put"),
+    ):
+        _, example = example_of(resolve(spec, spec["paths"][path][method]["responses"]["200"]))
+        weight = example.get("current_weight_kg")
+        height = example.get("height_cm")
+        bmi, stage = body_stage_for(weight, height)
+        rounded = round(bmi + 1e-9, 1)
+        if example.get("bmi") != rounded:
+            ng(f"{label}: bmi {example.get('bmi')} が身長と体重から求めた {rounded} と違う")
+        elif example.get("body_stage") != stage:
+            ng(f"{label}: body_stage {example.get('body_stage')} が BMI {bmi:.2f} のステージ {stage} と違う")
+        elif not (27.5 <= bmi < 30 and stage == 7):
+            ng(f"{label}: まさとの例が BMI 27.5 以上 30 未満のステージ 7 ではない")
+        else:
+            ok(f"{label}: BMI {rounded} とステージ {stage} が境界に一致")
+    _, weights = example_of(resolve(spec, spec["paths"]["/v1/weights"]["get"]["responses"]["200"]))
+    if weights.get("latest_weight_kg") != me_example.get("current_weight_kg"):
+        ng("GET /v1/weights: latest_weight_kg が GET /v1/me の current_weight_kg と違う")
+    elif (weights.get("records") or [{}])[0].get("weight_kg") != me_example.get("current_weight_kg"):
+        ng("GET /v1/weights: 最新の記録が GET /v1/me の current_weight_kg と違う")
+    else:
+        ok("GET /v1/weights: 最新体重が GET /v1/me と一致")
+    partner = pair_example.get("partner") or {}
+    if any(key in partner for key in ("height_cm", "current_weight_kg", "bmi", "weight_kg")):
+        ng("GET /v1/pair: ななの身長・体重・BMI が含まれている")
+    else:
+        ok("GET /v1/pair: ななは体型ステージだけで、BMI と矛盾する数値はない")
+
+    print("[7] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
     for path in PRIVACY_PATHS:
         for method, operation in spec["paths"][path].items():
             if method not in METHODS:

@@ -88,8 +88,8 @@ paths:
                 color_code: '#3A668C'
                 area: 東京都
                 target_weight_kg: 58.0
-                current_weight_kg: 62.0
-                bmi: 22.8
+                current_weight_kg: 77.3
+                bmi: 28.4
                 body_stage: 7
                 pair_status: paired
                 pair_id: pair_01J8ZK5T2A
@@ -130,7 +130,7 @@ paths:
               height_cm: 165
               color_code: '#3A668C'
               area: 東京都
-              current_weight_kg: 62.0
+              current_weight_kg: 77.3
               target_weight_kg: 58.0
       responses:
         '200':
@@ -148,8 +148,8 @@ paths:
                 color_code: '#3A668C'
                 area: 東京都
                 target_weight_kg: 58.0
-                current_weight_kg: 62.0
-                bmi: 22.8
+                current_weight_kg: 77.3
+                bmi: 28.4
                 body_stage: 7
                 pair_status: none
                 pair_id: null
@@ -629,24 +629,24 @@ paths:
                 $ref: '#/components/schemas/WeightHistory'
               example:
                 period: month
-                latest_weight_kg: 62.0
+                latest_weight_kg: 77.3
                 change_kg: -1.4
                 target_weight_kg: 58.0
                 records:
                 - recorded_date: '2026-12-27'
-                  weight_kg: 62.0
+                  weight_kg: 77.3
                   updated_at: '2026-12-27T07:10:00+09:00'
                 - recorded_date: '2026-12-20'
-                  weight_kg: 62.3
+                  weight_kg: 77.6
                   updated_at: '2026-12-20T07:05:00+09:00'
                 - recorded_date: '2026-12-13'
-                  weight_kg: 62.8
+                  weight_kg: 78.1
                   updated_at: '2026-12-13T07:02:00+09:00'
                 - recorded_date: '2026-12-06'
-                  weight_kg: 63.1
+                  weight_kg: 78.4
                   updated_at: '2026-12-06T07:15:00+09:00'
                 - recorded_date: '2026-11-29'
-                  weight_kg: 63.4
+                  weight_kg: 78.7
                   updated_at: '2026-11-29T07:08:00+09:00'
         '400':
           description: 期間の指定が不正
@@ -675,7 +675,7 @@ paths:
               $ref: '#/components/schemas/WeightInput'
             example:
               recorded_date: '2026-12-27'
-              weight_kg: 62.0
+              weight_kg: 77.3
       responses:
         '201':
           description: 保存成功
@@ -685,7 +685,7 @@ paths:
                 $ref: '#/components/schemas/WeightLog'
               example:
                 recorded_date: '2026-12-27'
-                weight_kg: 62.0
+                weight_kg: 77.3
                 updated_at: '2026-12-27T07:10:00+09:00'
         '400':
           description: 入力値が不正（0.1kg 単位でない等）

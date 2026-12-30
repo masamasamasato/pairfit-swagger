@@ -91,8 +91,8 @@ paths:
                 color_code: '#3A668C'
                 area: 東京都
                 target_weight_kg: 58.0
-                current_weight_kg: 62.0
-                bmi: 22.8
+                current_weight_kg: 77.3
+                bmi: 28.4
                 body_stage: 7
                 pair_status: paired
                 pair_id: pair_01J8ZK5T2A
@@ -143,7 +143,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":62.0,"bmi":22.8,"body_stage":7,"pair_status":"paired","pair_id":"pair_01J8ZK5T2A"}'
+              application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":77.3,"bmi":28.4,"body_stage":7,"pair_status":"paired","pair_id":"pair_01J8ZK5T2A"}'
     put:
       tags:
       - 認証・プロフィール
@@ -168,7 +168,7 @@ paths:
               height_cm: 165
               color_code: '#3A668C'
               area: 東京都
-              current_weight_kg: 62.0
+              current_weight_kg: 77.3
               target_weight_kg: 58.0
       responses:
         '200':
@@ -186,8 +186,8 @@ paths:
                 color_code: '#3A668C'
                 area: 東京都
                 target_weight_kg: 58.0
-                current_weight_kg: 62.0
-                bmi: 22.8
+                current_weight_kg: 77.3
+                bmi: 28.4
                 body_stage: 7
                 pair_status: none
                 pair_id: null
@@ -221,7 +221,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":62.0,"bmi":22.8,"body_stage":7,"pair_status":"none","pair_id":null}'
+              application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":77.3,"bmi":28.4,"body_stage":7,"pair_status":"none","pair_id":null}'
     options:
       tags:
       - CORS
@@ -1139,24 +1139,24 @@ paths:
                 $ref: '#/components/schemas/WeightHistory'
               example:
                 period: month
-                latest_weight_kg: 62.0
+                latest_weight_kg: 77.3
                 change_kg: -1.4
                 target_weight_kg: 58.0
                 records:
                 - recorded_date: '2026-12-27'
-                  weight_kg: 62.0
+                  weight_kg: 77.3
                   updated_at: '2026-12-27T07:10:00+09:00'
                 - recorded_date: '2026-12-20'
-                  weight_kg: 62.3
+                  weight_kg: 77.6
                   updated_at: '2026-12-20T07:05:00+09:00'
                 - recorded_date: '2026-12-13'
-                  weight_kg: 62.8
+                  weight_kg: 78.1
                   updated_at: '2026-12-13T07:02:00+09:00'
                 - recorded_date: '2026-12-06'
-                  weight_kg: 63.1
+                  weight_kg: 78.4
                   updated_at: '2026-12-06T07:15:00+09:00'
                 - recorded_date: '2026-11-29'
-                  weight_kg: 63.4
+                  weight_kg: 78.7
                   updated_at: '2026-11-29T07:08:00+09:00'
           headers:
             Access-Control-Allow-Origin:
@@ -1229,7 +1229,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"period":"month","latest_weight_kg":62.0,"change_kg":-1.4,"target_weight_kg":58.0,"records":[{"recorded_date":"2026-12-27","weight_kg":62.0,"updated_at":"2026-12-27T07:10:00+09:00"},{"recorded_date":"2026-12-20","weight_kg":62.3,"updated_at":"2026-12-20T07:05:00+09:00"},{"recorded_date":"2026-12-13","weight_kg":62.8,"updated_at":"2026-12-13T07:02:00+09:00"},{"recorded_date":"2026-12-06","weight_kg":63.1,"updated_at":"2026-12-06T07:15:00+09:00"},{"recorded_date":"2026-11-29","weight_kg":63.4,"updated_at":"2026-11-29T07:08:00+09:00"}]}'
+              application/json: '{"period":"month","latest_weight_kg":77.3,"change_kg":-1.4,"target_weight_kg":58.0,"records":[{"recorded_date":"2026-12-27","weight_kg":77.3,"updated_at":"2026-12-27T07:10:00+09:00"},{"recorded_date":"2026-12-20","weight_kg":77.6,"updated_at":"2026-12-20T07:05:00+09:00"},{"recorded_date":"2026-12-13","weight_kg":78.1,"updated_at":"2026-12-13T07:02:00+09:00"},{"recorded_date":"2026-12-06","weight_kg":78.4,"updated_at":"2026-12-06T07:15:00+09:00"},{"recorded_date":"2026-11-29","weight_kg":78.7,"updated_at":"2026-11-29T07:08:00+09:00"}]}'
           '400':
             statusCode: '400'
             selectionPattern: '400'
@@ -1253,7 +1253,7 @@ paths:
               $ref: '#/components/schemas/WeightInput'
             example:
               recorded_date: '2026-12-27'
-              weight_kg: 62.0
+              weight_kg: 77.3
       responses:
         '201':
           description: 保存成功
@@ -1263,7 +1263,7 @@ paths:
                 $ref: '#/components/schemas/WeightLog'
               example:
                 recorded_date: '2026-12-27'
-                weight_kg: 62.0
+                weight_kg: 77.3
                 updated_at: '2026-12-27T07:10:00+09:00'
           headers:
             Access-Control-Allow-Origin:
@@ -1320,7 +1320,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"recorded_date":"2026-12-27","weight_kg":62.0,"updated_at":"2026-12-27T07:10:00+09:00"}'
+              application/json: '{"recorded_date":"2026-12-27","weight_kg":77.3,"updated_at":"2026-12-27T07:10:00+09:00"}'
     options:
       tags:
       - CORS
