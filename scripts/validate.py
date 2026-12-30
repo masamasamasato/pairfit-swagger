@@ -5,7 +5,7 @@
 1. openapi/openapi.yaml と openapi/apigw-mock.yaml が OpenAPI 3.0 として妥当
 2. docs/openapi.yaml が正本と一致
 3. openapi/apigw-mock.yaml が正本から再生成した結果と一致（生成漏れ・手編集がない）
-4. 全オペレーションに成功 example があり、モックの responseTemplates が有効な JSON としてパースでき、example と一致
+4. 全オペレーションに成功 example があり、モックの responseTemplates が有効な JSON としてパースでき、example と一致。ホーム集計だけは period ごとの JSON を返す
 5. 全オペレーションにモック統合と CORS ヘッダ、全パスに OPTIONS がある
 6. ホーム・ペア連携のレスポンスに生体重（weight_kg）・BMI が含まれない
 7. example がスキーマ（enum・型）に合っている
@@ -23,6 +23,8 @@ import yaml
 from jsonschema import Draft4Validator
 from openapi_spec_validator import OpenAPIV30SpecValidator
 from openapi_spec_validator.readers import read_from_filename
+
+from build_apigw_mock import home_period_examples, home_summary_response_template, to_mock_json
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "openapi" / "openapi.yaml"
@@ -206,18 +208,40 @@ def main() -> int:
             if template is None:
                 ng(f"{label}: responseTemplates がない")
                 continue
-            if "#" in template or "$" in template:
-                ng(f"{label}: responseTemplates に VTL が解釈する # または $ が残っている")
-                continue
-            try:
-                parsed = json.loads(template)
-            except json.JSONDecodeError as exc:
-                ng(f"{label}: モックレスポンスを JSON としてパースできない: {exc}")
-                continue
-            if parsed != example:
-                ng(f"{label}: モックレスポンスが example と一致しない")
-                continue
-            ok(f"{label} -> {code} モック JSON 正常")
+            if path == "/v1/home/summary" and method == "get":
+                expected_template = home_summary_response_template(operation)
+                if template != expected_template:
+                    ng(f"{label}: ホーム集計のモックが period ごとの example を返さない")
+                    continue
+                examples = home_period_examples(operation)
+                branch_error = None
+                for period_name in ("week", "month", "start"):
+                    period_example = examples.get(period_name)
+                    try:
+                        parsed_period = json.loads(to_mock_json(period_example))
+                    except (TypeError, json.JSONDecodeError) as exc:
+                        branch_error = f"{label}: {period_name} のモック JSON をパースできない: {exc}"
+                        break
+                    if parsed_period != period_example or parsed_period.get("period") != period_name:
+                        branch_error = f"{label}: {period_name} のモック JSON が example と一致しない"
+                        break
+                if branch_error:
+                    ng(branch_error)
+                    continue
+                ok(f"{label} -> {code} 期間ごとのモック JSON 正常")
+            else:
+                if "#" in template or "$" in template:
+                    ng(f"{label}: responseTemplates に VTL が解釈する # または $ が残っている")
+                    continue
+                try:
+                    parsed = json.loads(template)
+                except json.JSONDecodeError as exc:
+                    ng(f"{label}: モックレスポンスを JSON としてパースできない: {exc}")
+                    continue
+                if parsed != example:
+                    ng(f"{label}: モックレスポンスが example と一致しない")
+                    continue
+                ok(f"{label} -> {code} モック JSON 正常")
 
             schema = ((resp.get("content") or {}).get("application/json") or {}).get("schema")
             if schema:

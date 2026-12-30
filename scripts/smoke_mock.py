@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from build_apigw_mock import METHODS, SOURCE, TARGET, success_response
+from build_apigw_mock import METHODS, SOURCE, TARGET, home_period_examples, home_summary_response_template, success_response, to_mock_json
 from mock_constants import (
     CURL_TIMEOUT_SECONDS,
     EXPECTED_API_COUNT,
@@ -82,7 +82,15 @@ def run_checks():
             integration = aws_spec["paths"][template][method]["x-amazon-apigateway-integration"]["responses"]["default"]
             assert integration["statusCode"] == code
             aws_template = integration.get("responseTemplates", {}).get("application/json")
-            assert aws_template is None or actual == json.loads(aws_template)
+            if template == "/v1/home/summary" and method == "get":
+                assert aws_template == home_summary_response_template(operation)
+                examples = home_period_examples(operation)
+                assert actual == examples["week"]
+                for period_name in ("month", "start"):
+                    assert json.loads(to_mock_json(examples[period_name])) == examples[period_name]
+                    assert examples[period_name]["period"] == period_name
+            else:
+                assert aws_template is None or actual == json.loads(aws_template)
 
             for error_code, error_response in operation["responses"].items():
                 if error_code != code:
