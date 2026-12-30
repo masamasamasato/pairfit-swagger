@@ -5,11 +5,13 @@
 1. openapi/openapi.yaml と openapi/apigw-mock.yaml が OpenAPI 3.0 として妥当
 2. docs/openapi.yaml が正本と一致
 3. openapi/apigw-mock.yaml が正本から再生成した結果と一致（生成漏れ・手編集がない）
-4. 全オペレーションに成功 example があり、モックの responseTemplates が有効な JSON としてパースでき、example と一致
+4. 全オペレーションに成功 example があり、モックの responseTemplates が有効な JSON としてパースでき、example と一致。ホーム集計だけは period ごとの JSON を返す
 5. 全オペレーションにモック統合と CORS ヘッダ、全パスに OPTIONS がある
 6. ホーム・ペア連携のレスポンスに生体重（weight_kg）・BMI が含まれない
 7. example がスキーマ（enum・型）に合っている
 8. 全オペレーションに operationId と summary があり、operationId は重複しない camelCase
+9. ホーム集計の体型ステージが GET /v1/me と GET /v1/pair に一致し、week/month/start で同じ
+10. GET /v1/me の BMI と体型ステージが、身長・体重とバックエンドの境界に一致する
 """
 from __future__ import annotations
 
@@ -22,6 +24,14 @@ import yaml
 from jsonschema import Draft4Validator
 from openapi_spec_validator import OpenAPIV30SpecValidator
 from openapi_spec_validator.readers import read_from_filename
+
+from build_apigw_mock import (
+    PERIOD_REQUEST_TEMPLATE,
+    home_period_examples,
+    home_summary_response_template,
+    operation_uses_period,
+    to_mock_json,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "openapi" / "openapi.yaml"
@@ -179,14 +189,24 @@ def main() -> int:
             if not integ or integ.get("type") != "mock":
                 ng(f"{label}: モック統合がない")
                 continue
-            try:
-                req = json.loads(integ["requestTemplates"]["application/json"])
-                if str(req.get("statusCode")) != code:
-                    ng(f"{label}: requestTemplates の statusCode が {code} でない")
+            request_template = integ["requestTemplates"]["application/json"]
+            if operation_uses_period(operation):
+                if request_template != PERIOD_REQUEST_TEMPLATE:
+                    ng(f"{label}: 不正な period を 400 にする requestTemplates がない")
                     continue
-            except Exception as exc:  # noqa: BLE001
-                ng(f"{label}: requestTemplates を JSON としてパースできない: {exc}")
-                continue
+                period_error = (integ.get("responses") or {}).get("400") or {}
+                if period_error.get("statusCode") != "400" or period_error.get("selectionPattern") != "400":
+                    ng(f"{label}: 不正な period の統合レスポンスが 400 でない")
+                    continue
+            else:
+                try:
+                    req = json.loads(request_template)
+                    if str(req.get("statusCode")) != code:
+                        ng(f"{label}: requestTemplates の statusCode が {code} でない")
+                        continue
+                except Exception as exc:  # noqa: BLE001
+                    ng(f"{label}: requestTemplates を JSON としてパースできない: {exc}")
+                    continue
 
             default = integ["responses"]["default"]
             if default.get("statusCode") != code:
@@ -205,18 +225,40 @@ def main() -> int:
             if template is None:
                 ng(f"{label}: responseTemplates がない")
                 continue
-            if "#" in template or "$" in template:
-                ng(f"{label}: responseTemplates に VTL が解釈する # または $ が残っている")
-                continue
-            try:
-                parsed = json.loads(template)
-            except json.JSONDecodeError as exc:
-                ng(f"{label}: モックレスポンスを JSON としてパースできない: {exc}")
-                continue
-            if parsed != example:
-                ng(f"{label}: モックレスポンスが example と一致しない")
-                continue
-            ok(f"{label} -> {code} モック JSON 正常")
+            if path == "/v1/home/summary" and method == "get":
+                expected_template = home_summary_response_template(operation)
+                if template != expected_template:
+                    ng(f"{label}: ホーム集計のモックが period ごとの example を返さない")
+                    continue
+                examples = home_period_examples(operation)
+                branch_error = None
+                for period_name in ("week", "month", "start"):
+                    period_example = examples.get(period_name)
+                    try:
+                        parsed_period = json.loads(to_mock_json(period_example))
+                    except (TypeError, json.JSONDecodeError) as exc:
+                        branch_error = f"{label}: {period_name} のモック JSON をパースできない: {exc}"
+                        break
+                    if parsed_period != period_example or parsed_period.get("period") != period_name:
+                        branch_error = f"{label}: {period_name} のモック JSON が example と一致しない"
+                        break
+                if branch_error:
+                    ng(branch_error)
+                    continue
+                ok(f"{label} -> {code} 期間ごとのモック JSON 正常")
+            else:
+                if "#" in template or "$" in template:
+                    ng(f"{label}: responseTemplates に VTL が解釈する # または $ が残っている")
+                    continue
+                try:
+                    parsed = json.loads(template)
+                except json.JSONDecodeError as exc:
+                    ng(f"{label}: モックレスポンスを JSON としてパースできない: {exc}")
+                    continue
+                if parsed != example:
+                    ng(f"{label}: モックレスポンスが example と一致しない")
+                    continue
+                ok(f"{label} -> {code} モック JSON 正常")
 
             schema = ((resp.get("content") or {}).get("application/json") or {}).get("schema")
             if schema:
@@ -247,7 +289,77 @@ def main() -> int:
                             ng(f"{method.upper()} {path}: {code} のエラー example がスキーマに合わない: {list_errors[:3]}")
     ok("エラーレスポンスの example を確認")
 
-    print("[5] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
+    print("[5] 体型ステージ（今の体型。期間や API で食い違わない）")
+    _, me_example = example_of(resolve(spec, spec["paths"]["/v1/me"]["get"]["responses"]["200"]))
+    _, pair_example = example_of(resolve(spec, spec["paths"]["/v1/pair"]["get"]["responses"]["200"]))
+    home_content = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
+    home_examples = [home_content.get("example")]
+    for item in (home_content.get("x-period-examples") or {}).values():
+        home_examples.append(item.get("value") if isinstance(item, dict) and "value" in item else item)
+    expected_me_stage = me_example.get("body_stage")
+    expected_partner_stage = (pair_example.get("partner") or {}).get("body_stage")
+    for home_example in home_examples:
+        if not isinstance(home_example, dict):
+            ng("GET /v1/home/summary: 成功 example がない")
+            continue
+        period = home_example.get("period")
+        me_stage = (home_example.get("me") or {}).get("body_stage")
+        partner_stage = (home_example.get("partner") or {}).get("body_stage")
+        if me_stage != expected_me_stage:
+            ng(f"GET /v1/home/summary period={period}: me.body_stage {me_stage} が GET /v1/me の {expected_me_stage} と違う")
+        elif partner_stage != expected_partner_stage:
+            ng(f"GET /v1/home/summary period={period}: partner.body_stage {partner_stage} が GET /v1/pair の {expected_partner_stage} と違う")
+        else:
+            ok(f"GET /v1/home/summary period={period}: 体型ステージがプロフィールと一致")
+        schema = home_content.get("schema")
+        if schema:
+            list_errors = schema_errors(spec, schema, home_example)
+            if list_errors:
+                ng(f"GET /v1/home/summary period={period}: example がスキーマに合わない: {list_errors[:3]}")
+    periods = {example.get("period") for example in home_examples if isinstance(example, dict)}
+    if periods != {"week", "month", "start"}:
+        ng(f"GET /v1/home/summary: 期間 example が week/month/start ではない {sorted(periods)}")
+    else:
+        ok("GET /v1/home/summary: week/month/start の example がある")
+
+    print("[6] BMI と体型ステージ（バックエンドの境界）")
+    bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
+
+    def body_stage_for(weight, height):
+        bmi = weight / (height / 100) ** 2
+        return bmi, max(1, sum(1 for bound in bounds if bmi >= bound))
+
+    for label, path, method in (
+        ("GET /v1/me", "/v1/me", "get"),
+        ("PUT /v1/me", "/v1/me", "put"),
+    ):
+        _, example = example_of(resolve(spec, spec["paths"][path][method]["responses"]["200"]))
+        weight = example.get("current_weight_kg")
+        height = example.get("height_cm")
+        bmi, stage = body_stage_for(weight, height)
+        rounded = round(bmi + 1e-9, 1)
+        if example.get("bmi") != rounded:
+            ng(f"{label}: bmi {example.get('bmi')} が身長と体重から求めた {rounded} と違う")
+        elif example.get("body_stage") != stage:
+            ng(f"{label}: body_stage {example.get('body_stage')} が BMI {bmi:.2f} のステージ {stage} と違う")
+        elif not (27.5 <= bmi < 30 and stage == 7):
+            ng(f"{label}: まさとの例が BMI 27.5 以上 30 未満のステージ 7 ではない")
+        else:
+            ok(f"{label}: BMI {rounded} とステージ {stage} が境界に一致")
+    _, weights = example_of(resolve(spec, spec["paths"]["/v1/weights"]["get"]["responses"]["200"]))
+    if weights.get("latest_weight_kg") != me_example.get("current_weight_kg"):
+        ng("GET /v1/weights: latest_weight_kg が GET /v1/me の current_weight_kg と違う")
+    elif (weights.get("records") or [{}])[0].get("weight_kg") != me_example.get("current_weight_kg"):
+        ng("GET /v1/weights: 最新の記録が GET /v1/me の current_weight_kg と違う")
+    else:
+        ok("GET /v1/weights: 最新体重が GET /v1/me と一致")
+    partner = pair_example.get("partner") or {}
+    if any(key in partner for key in ("height_cm", "current_weight_kg", "bmi", "weight_kg")):
+        ng("GET /v1/pair: ななの身長・体重・BMI が含まれている")
+    else:
+        ok("GET /v1/pair: ななは体型ステージだけで、BMI と矛盾する数値はない")
+
+    print("[7] プライバシー（ホーム・パートナーに生体重・BMI を出さない）")
     for path in PRIVACY_PATHS:
         for method, operation in spec["paths"][path].items():
             if method not in METHODS:

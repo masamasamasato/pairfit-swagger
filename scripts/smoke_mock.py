@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from build_apigw_mock import METHODS, SOURCE, TARGET, success_response
+from build_apigw_mock import METHODS, SOURCE, TARGET, home_period_examples, home_summary_response_template, success_response, to_mock_json
 from mock_constants import (
     CURL_TIMEOUT_SECONDS,
     EXPECTED_API_COUNT,
@@ -82,7 +82,15 @@ def run_checks():
             integration = aws_spec["paths"][template][method]["x-amazon-apigateway-integration"]["responses"]["default"]
             assert integration["statusCode"] == code
             aws_template = integration.get("responseTemplates", {}).get("application/json")
-            assert aws_template is None or actual == json.loads(aws_template)
+            if template == "/v1/home/summary" and method == "get":
+                assert aws_template == home_summary_response_template(operation)
+                examples = home_period_examples(operation)
+                assert actual == examples["week"]
+                for period_name in ("month", "start"):
+                    assert json.loads(to_mock_json(examples[period_name])) == examples[period_name]
+                    assert examples[period_name]["period"] == period_name
+            else:
+                assert aws_template is None or actual == json.loads(aws_template)
 
             for error_code, error_response in operation["responses"].items():
                 if error_code != code:
@@ -115,6 +123,29 @@ def run_checks():
                 assert json.loads(no_auth_body) == unauthorized
             print(f"ケース{case_number}：{method.upper()} {template} のとき、OpenAPIと一致するレスポンスであることを確認する")
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
+
+    home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
+    me_stage = spec["paths"]["/v1/me"]["get"]["responses"]["200"]["content"]["application/json"]["example"]["body_stage"]
+    for period in ("week", "month", "start"):
+        status, body = request("GET", f"/v1/home/summary?period={period}", LIST_AUTH_HEADERS)
+        assert status == 200, f"GET /v1/home/summary?period={period}: ステータス {status}、本文 {body}"
+        actual = json.loads(body)
+        expected = home["example"] if period == "week" else home["x-period-examples"][period]["value"]
+        assert actual == expected, f"GET /v1/home/summary?period={period}: JSONが example と異なります: {body}"
+        assert actual["period"] == period, f"GET /v1/home/summary?period={period}: period が {actual['period']}"
+        assert actual["me"]["body_stage"] == me_stage, (
+            f"GET /v1/home/summary?period={period}: me.body_stage {actual['me']['body_stage']} が /v1/me の {me_stage} と違う"
+        )
+        print(f"ケース{case_number}：GET /v1/home/summary?period={period} のとき、期間と体型ステージが example と一致することを確認する")
+        case_number += 1
+
+    invalid_period = spec["paths"]["/v1/home/summary"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
+    for path in ("/v1/home/summary?period=foo", "/v1/weights?period=foo"):
+        status, body = request("GET", path, LIST_AUTH_HEADERS)
+        assert status == 400, f"GET {path}: ステータス {status}、期待値 400、本文 {body}"
+        assert json.loads(body) == invalid_period, f"GET {path}: JSONが INVALID_PERIOD の example と異なります: {body}"
+        print(f"ケース{case_number}：GET {path} のとき、400 INVALID_PERIOD を返すことを確認する")
+        case_number += 1
 
 
 def is_listening() -> bool:

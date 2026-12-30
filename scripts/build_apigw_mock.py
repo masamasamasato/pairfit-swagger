@@ -4,6 +4,7 @@
 - 各オペレーションに x-amazon-apigateway-integration（type: mock）を埋め込む
 - requestTemplates で成功ステータス（200 / 201 / 204）を指定する
 - responses.default.responseTemplates に example の JSON を埋め込む
+- ホーム集計だけは period クエリに応じて week / month / start の JSON を返す
 - 各パスに CORS 用の OPTIONS メソッドと Access-Control-Allow-* ヘッダを付ける
 - docs/openapi.yaml（Swagger UI 用）へ正本をコピーする
 """
@@ -74,14 +75,92 @@ def add_cors_headers_to_responses(operation: dict) -> None:
             headers.setdefault(name, copy.deepcopy(value))
 
 
-def mock_integration(code: str, example) -> dict:
-    request_template = json.dumps({"statusCode": int(code)}, separators=(",", ":"))
+def period_example_value(item):
+    if isinstance(item, dict) and isinstance(item.get("value"), dict):
+        return item["value"]
+    return item
+
+
+def home_period_examples(operation: dict) -> dict:
+    """ホーム集計の week 例と、x-period-examples の month / start 例。"""
+    _, week = success_response(operation)
+    responses = operation.get("responses") or {}
+    success = next((responses[code] for code in SUCCESS_CODES if code in responses), {}) or {}
+    content = (success.get("content") or {}).get("application/json") or {}
+    examples = {"week": week}
+    for name, item in (content.get("x-period-examples") or {}).items():
+        examples[name] = period_example_value(item)
+    return examples
+
+
+PERIOD_REQUEST_TEMPLATE = (
+    "#set($period = $input.params('period'))\n"
+    "#if($period == '' || $period == 'week' || $period == 'month' || $period == 'start')\n"
+    '{"statusCode":200}\n'
+    "#else\n"
+    '{"statusCode":400}\n'
+    "#end\n"
+)
+
+
+def operation_uses_period(operation: dict) -> bool:
+    for parameter in operation.get("parameters") or []:
+        ref = parameter.get("$ref", "")
+        if ref.endswith("/Period") or parameter.get("name") == "period":
+            return True
+    return False
+
+
+def invalid_period_response(operation: dict) -> dict | None:
+    response = (operation.get("responses") or {}).get("400") or {}
+    content = (response.get("content") or {}).get("application/json") or {}
+    example = content.get("example")
+    if example is None:
+        return None
+    return {
+        "statusCode": "400",
+        "selectionPattern": "400",
+        "responseParameters": dict(CORS_INTEGRATION_PARAMS),
+        "responseTemplates": {"application/json": to_mock_json(example)},
+    }
+
+
+def home_summary_response_template(operation: dict) -> str:
+    examples = home_period_examples(operation)
+    week = to_mock_json(examples["week"])
+    month = to_mock_json(examples["month"])
+    start = to_mock_json(examples["start"])
+    return (
+        "#set($period = $input.params('period'))\n"
+        "#if($period == 'month')\n"
+        f"{month}\n"
+        "#elseif($period == 'start')\n"
+        f"{start}\n"
+        "#elseif($period == 'week' || $period == '')\n"
+        f"{week}\n"
+        "#end\n"
+    )
+
+
+def mock_integration(
+    code: str,
+    example,
+    response_template: str | None = None,
+    request_template: str | None = None,
+    error_responses: dict | None = None,
+) -> dict:
+    request_template = request_template or json.dumps({"statusCode": int(code)}, separators=(",", ":"))
     integration_response: dict = {
         "statusCode": code,
         "responseParameters": dict(CORS_INTEGRATION_PARAMS),
     }
-    if code != "204" and example is not None:
+    if code != "204" and response_template is not None:
+        integration_response["responseTemplates"] = {"application/json": response_template}
+    elif code != "204" and example is not None:
         integration_response["responseTemplates"] = {"application/json": to_mock_json(example)}
+    responses = {"default": integration_response}
+    if error_responses:
+        responses.update(error_responses)
     return {
         "type": "mock",
         "passthroughBehavior": "when_no_templates",
@@ -90,7 +169,7 @@ def mock_integration(code: str, example) -> dict:
             # 本文なし（GET / DELETE など Content-Type なし）のリクエストにも同じステータスを返す
             "application/x-www-form-urlencoded": request_template,
         },
-        "responses": {"default": integration_response},
+        "responses": responses,
     }
 
 
@@ -155,7 +234,16 @@ def build(spec: dict) -> dict:
             operation = path_item[method]
             code, example = success_response(operation)
             add_cors_headers_to_responses(operation)
-            operation["x-amazon-apigateway-integration"] = mock_integration(code, example)
+            template = home_summary_response_template(operation) if path == "/v1/home/summary" and method == "get" else None
+            request_template = PERIOD_REQUEST_TEMPLATE if operation_uses_period(operation) else None
+            period_error = invalid_period_response(operation) if operation_uses_period(operation) else None
+            operation["x-amazon-apigateway-integration"] = mock_integration(
+                code,
+                example,
+                template,
+                request_template,
+                {"400": period_error} if period_error else None,
+            )
         path_item["options"] = options_method(path_item)
     return mock
 

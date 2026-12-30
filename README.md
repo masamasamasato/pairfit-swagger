@@ -96,7 +96,7 @@ npx cdk bootstrap
 npx cdk deploy --require-approval never
 ```
 
-モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。
+モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。ホーム集計だけは `period=week|month|start` に応じて、同じ体型ステージの期間別 example を返す。
 
 ## 仕様を変更するとき
 
