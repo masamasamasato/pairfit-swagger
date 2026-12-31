@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """openapi/openapi.yaml の example を返すローカルモックサーバー。"""
+import argparse
+import ipaddress
 import json
 import re
+import socket
+import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -9,12 +14,19 @@ import yaml
 
 from build_apigw_mock import METHODS, SOURCE, success_response
 from mock_constants import (
+    COMMAND_TIMEOUT_SECONDS,
     HTTP_BAD_REQUEST,
     HTTP_NOT_FOUND,
     HTTP_NO_CONTENT,
     HTTP_UNAUTHORIZED,
+    LOOPBACK_NAME,
+    MACOS_LAN_INTERFACES,
+    MAX_PORT,
+    MIN_PORT,
+    MOCK_ALL_HOSTS,
     MOCK_HOST,
     MOCK_PORT,
+    ROUTE_PROBE_ADDRESS,
 )
 
 spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
@@ -163,10 +175,104 @@ class MockHandler(BaseHTTPRequestHandler):
     do_DELETE = handle_api
 
 
-if __name__ == "__main__":
-    server = ThreadingHTTPServer((MOCK_HOST, MOCK_PORT), MockHandler)
-    print(f"ローカルモック: http://localhost:{MOCK_PORT}", flush=True)
+def parse_port(value: str) -> int:
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"ポートは {MIN_PORT}〜{MAX_PORT} の整数で指定してください。")
+    if not MIN_PORT <= port <= MAX_PORT:
+        raise argparse.ArgumentTypeError(f"ポートは {MIN_PORT}〜{MAX_PORT} の整数で指定してください。")
+    return port
+
+
+def run_command(list_command: list) -> str:
+    return subprocess.run(
+        list_command, check=True, capture_output=True, text=True, timeout=COMMAND_TIMEOUT_SECONDS,
+    ).stdout
+
+
+def list_lan_ips() -> list:
+    list_ips = []
+    if sys.platform == "darwin":
+        # Mac では Wi-Fi・有線LANのアドレスを使う（VPN や仮想アダプターを除く）
+        try:
+            interface = ""
+            for line in run_command(["/sbin/ifconfig"]).splitlines():
+                if line and not line[0].isspace():
+                    interface = line.split(":", 1)[0]
+                    continue
+                list_parts = line.split()
+                if interface.startswith(MACOS_LAN_INTERFACES) and len(list_parts) > 1 and list_parts[0] == "inet":
+                    list_ips.append(list_parts[1])
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    if not list_ips:
+        # UDP の接続先を設定するだけで、パケットは送信しない
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(ROUTE_PROBE_ADDRESS)
+                list_ips.append(probe.getsockname()[0])
+        except OSError:
+            pass
+
+    return [
+        ip for ip in dict.fromkeys(list_ips)
+        if not ipaddress.ip_address(ip).is_loopback
+        and not ipaddress.ip_address(ip).is_unspecified
+        and not ipaddress.ip_address(ip).is_link_local
+    ]
+
+
+def get_local_hostname():
+    try:
+        if sys.platform == "darwin":
+            hostname = run_command(["/usr/sbin/scutil", "--get", "LocalHostName"]).strip()
+        else:
+            hostname = socket.gethostname().split(".")[0]
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not hostname or hostname.lower() == LOOPBACK_NAME:
+        return None
+    return hostname
+
+
+def is_loopback(host: str) -> bool:
+    if host == LOOPBACK_NAME:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ローカルモックサーバーを起動する。")
+    parser.add_argument("--host", default=MOCK_HOST, help=f"待ち受けアドレス（既定値：{MOCK_HOST}）")
+    parser.add_argument("--port", type=parse_port, default=MOCK_PORT, help=f"待ち受けポート（既定値：{MOCK_PORT}）")
+    args = parser.parse_args()
+    if not args.host.strip():
+        parser.error("--host に待ち受けアドレスを指定してください。")
+
+    server = ThreadingHTTPServer((args.host, args.port), MockHandler)
+    url_host = "localhost" if args.host in (MOCK_HOST, MOCK_ALL_HOSTS) else args.host
+    print(f"ローカルモック: http://{url_host}:{args.port}", flush=True)
+    if not is_loopback(args.host):
+        print("注意：このモックは他の端末にも公開されています。信頼できるネットワークでのみ使用してください。", flush=True)
+    if args.host == MOCK_ALL_HOSTS:
+        list_hosts = list_lan_ips()
+        hostname = get_local_hostname()
+        if hostname:
+            list_hosts.append(f"{hostname}.local")
+        for host in list_hosts:
+            print(f"iPhoneからの接続先（候補）: http://{host}:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
+        pass
+    finally:
         server.server_close()
+
+
+if __name__ == "__main__":
+    main()

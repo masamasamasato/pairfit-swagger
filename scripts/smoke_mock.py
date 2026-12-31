@@ -1,28 +1,41 @@
 #!/usr/bin/env python3
 """ローカルモックを起動し、OpenAPIの全APIへcurlしてステータスとJSONを検証する。"""
+import contextlib
+import io
 import json
+import os
 import re
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
+from urllib.request import ProxyHandler, Request, build_opener
 
 import yaml
 
 from build_apigw_mock import METHODS, SOURCE, TARGET, home_period_examples, home_summary_response_template, success_response, to_mock_json
 from mock_constants import (
+    ARGUMENT_ERROR_CODE,
     CURL_TIMEOUT_SECONDS,
     EXPECTED_API_COUNT,
     HTTP_NO_CONTENT,
+    HTTP_OK,
     HTTP_UNAUTHORIZED,
+    MAX_PORT,
+    MIN_PORT,
+    MOCK_ALL_HOSTS,
     MOCK_HOST,
     MOCK_PORT,
     STARTUP_POLL_LIMIT,
     STARTUP_POLL_SECONDS,
 )
 from validate import resolve, schema_errors
+
+import mock_server
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_URL = f"http://localhost:{MOCK_PORT}"
@@ -166,6 +179,148 @@ def wait_for_server(server: subprocess.Popen):
     raise RuntimeError("ローカルモックが起動しませんでした。")
 
 
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((MOCK_HOST, 0))
+        return sock.getsockname()[1]
+
+
+def get_status(host: str, port: int) -> int:
+    opener = build_opener(ProxyHandler({}))
+    req = Request(f"http://{host}:{port}/v1/me", headers={"Authorization": "Bearer mock-token"})
+    with opener.open(req, timeout=CURL_TIMEOUT_SECONDS) as response:
+        return response.status
+
+
+def startup_output(list_command: list[str], port: int, list_hosts: list[str]) -> str:
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as log_file:
+        server = subprocess.Popen(
+            list_command, cwd=ROOT, stdout=log_file, stderr=log_file, start_new_session=True,
+        )
+        try:
+            for _ in range(STARTUP_POLL_LIMIT):
+                if server.poll() is not None:
+                    raise RuntimeError("ローカルモックが起動直後に終了しました。")
+                try:
+                    with socket.create_connection((list_hosts[0], port), timeout=STARTUP_POLL_SECONDS):
+                        break
+                except OSError:
+                    time.sleep(STARTUP_POLL_SECONDS)
+            else:
+                raise RuntimeError("ローカルモックが起動しませんでした。")
+            # HTTP の応答は起動メッセージの出力後に返る
+            for host in list_hosts:
+                assert get_status(host, port) == HTTP_OK, f"{host}:{port} から応答がありません"
+        except BaseException:
+            log_file.seek(0)
+            print(log_file.read(), file=sys.stderr)
+            raise
+        finally:
+            # npm から起動した場合も子プロセスごと停止する
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(server.pid, signal.SIGTERM)
+            server.wait()
+        log_file.seek(0)
+        return log_file.read()
+
+
+def captured_startup(list_args: list[str]):
+    captured = io.StringIO()
+    with patch.object(mock_server, "ThreadingHTTPServer") as server_class, \
+            patch.object(sys, "argv", ["mock_server.py"] + list_args), \
+            contextlib.redirect_stdout(captured):
+        mock_server.main()
+    return server_class.call_args.args[0], captured.getvalue()
+
+
+def check_startup_arguments():
+    python_command = [sys.executable, str(ROOT / "scripts" / "mock_server.py")]
+    list_ips = mock_server.list_lan_ips()
+
+    input_data1 = []
+    address, output = captured_startup(input_data1)
+    assert address == (MOCK_HOST, MOCK_PORT), address
+    assert output == f"ローカルモック: http://localhost:{MOCK_PORT}\n", output
+    print("ケース23：起動引数がないとき、127.0.0.1 のポート 4010 で待ち受けることを確認する")
+
+    port = free_port()
+    input_data2 = python_command + ["--port", str(port)]
+    output = startup_output(input_data2, port, [MOCK_HOST])
+    assert output.splitlines()[0] == f"ローカルモック: http://localhost:{port}", output
+    assert "注意：" not in output and "iPhoneからの接続先" not in output, output
+    print("ケース24：--port だけを指定したとき、指定ポートで応答し注意を表示しないことを確認する")
+
+    port = free_port()
+    input_data3 = ["npm", "run", "mock", "--silent", "--", "--host", MOCK_ALL_HOSTS, "--port", str(port)]
+    output = startup_output(input_data3, port, [MOCK_HOST] + list_ips)
+    for ip in list_ips:
+        assert f"http://{ip}:{port}" in output, output
+    hostname = mock_server.get_local_hostname()
+    if hostname:
+        assert f"http://{hostname}.local:{port}" in output, output
+    assert sum(line.startswith("注意：") for line in output.splitlines()) == 1, output
+    print("ケース25：npm から --host 0.0.0.0 を指定したとき、LANから応答し接続先と注意を表示することを確認する")
+
+    if list_ips:
+        port = free_port()
+        input_data4 = python_command + ["--host", list_ips[0], "--port", str(port)]
+        output = startup_output(input_data4, port, [list_ips[0]])
+        assert f"ローカルモック: http://{list_ips[0]}:{port}" in output, output
+        assert "注意：" in output, output
+    else:
+        input_data4 = ["--host", "192.168.1.20"]
+        address, output = captured_startup(input_data4)
+        assert address == ("192.168.1.20", MOCK_PORT), address
+    print("ケース26：LANのIPアドレスを --host に指定したとき、そのアドレスで待ち受けることを確認する")
+
+    input_data5 = str(MIN_PORT - 1)
+    input_data6 = str(MAX_PORT + 1)
+    input_data7 = "abc"
+    for case_number, input_data in enumerate([input_data5, input_data6, input_data7], start=27):
+        completed = subprocess.run(
+            python_command + ["--port", input_data],
+            capture_output=True, text=True, timeout=CURL_TIMEOUT_SECONDS,
+        )
+        assert completed.returncode == ARGUMENT_ERROR_CODE, completed.stderr
+        print(f"ケース{case_number}：--port が {input_data} のとき、起動せずにエラーで終了することを確認する")
+
+    for input_data in (str(MIN_PORT), str(MAX_PORT)):
+        address, _ = captured_startup(["--port", input_data])
+        assert address == (MOCK_HOST, int(input_data)), address
+    print(f"ケース30：--port が {MIN_PORT} または {MAX_PORT} のとき、そのポートで待ち受けることを確認する")
+
+    input_data8 = ["--host", MOCK_ALL_HOSTS]
+    with patch.object(mock_server, "list_lan_ips", return_value=[]), \
+            patch.object(mock_server, "get_local_hostname", return_value=None):
+        _, output = captured_startup(input_data8)
+    assert "iPhoneからの接続先" not in output, output
+    assert sum(line.startswith("注意：") for line in output.splitlines()) == 1, output
+    print("ケース31：接続先のアドレスを取得できないとき、接続先を省いて注意だけを表示することを確認する")
+
+    input_data9 = """lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
+\tinet 127.0.0.1 netmask 0xff000000
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+\tinet6 fe80::1%en0 prefixlen 64 secured scopeid 0x4
+\tinet 192.168.1.20 netmask 0xffffff00 broadcast 192.168.1.255
+utun0: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1380
+\tinet 10.8.0.2 --> 10.8.0.2 netmask 0xffffffff
+"""
+    map_mac_commands = {
+        "/sbin/ifconfig": input_data9,
+        "/usr/sbin/scutil": "My-Mac\n",
+    }
+    with patch.object(sys, "platform", "darwin"):
+        with patch.object(mock_server, "run_command", side_effect=lambda command: map_mac_commands[command[0]]):
+            assert mock_server.list_lan_ips() == ["192.168.1.20"]
+            assert mock_server.get_local_hostname() == "My-Mac"
+        print("ケース32：macOS で Wi-Fi と VPN に接続しているとき、Wi-Fi のアドレスとローカルホスト名を取得することを確認する")
+        with patch.object(mock_server, "run_command", side_effect=FileNotFoundError), \
+                patch.object(mock_server.socket, "socket", side_effect=OSError):
+            assert mock_server.list_lan_ips() == []
+            assert mock_server.get_local_hostname() is None
+        print("ケース33：macOS でネットワーク情報を取得できないとき、アドレスとホスト名を取得しないことを確認する")
+
+
 def main():
     if is_listening():
         raise SystemExit(f"ポート {MOCK_PORT} は使用中です。起動中のサーバーを止めてから再実行してください。")
@@ -185,6 +340,7 @@ def main():
         finally:
             server.terminate()
             server.wait()
+    check_startup_arguments()
 
 
 if __name__ == "__main__":
