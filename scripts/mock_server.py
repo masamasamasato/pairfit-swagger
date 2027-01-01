@@ -8,8 +8,10 @@ import socket
 import subprocess
 import sys
 import threading
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 import yaml
 
@@ -20,6 +22,7 @@ from mock_constants import (
     HTTP_NOT_FOUND,
     HTTP_NO_CONTENT,
     HTTP_UNAUTHORIZED,
+    JAPAN_TIMEZONE,
     LOOPBACK_NAME,
     MACOS_LAN_INTERFACES,
     MAX_PORT,
@@ -28,6 +31,7 @@ from mock_constants import (
     MOCK_HOST,
     MOCK_PORT,
     ROUTE_PROBE_ADDRESS,
+    WALKING_DISTANCE_MAX_PAST_DAYS,
 )
 
 spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
@@ -124,6 +128,36 @@ def invalid_period_error(operation: dict, request_target: str):
     }
 
 
+def japan_today() -> date:
+    return datetime.now(ZoneInfo(JAPAN_TIMEZONE)).date()
+
+
+def invalid_walking_date_error(operation: dict, request_path: str):
+    """歩行距離の記録日が日本時間の範囲外なら、仕様どおり 400 の example を返す。"""
+    if operation.get("operationId") != "saveWalkingDistance":
+        return None
+    matched = re.fullmatch(r"/v1/walking-distances/([^/]+)", request_path)
+    if matched is None:
+        return None
+    try:
+        recorded = date.fromisoformat(matched.group(1))
+    except ValueError:
+        recorded = None
+    today = japan_today()
+    oldest = today - timedelta(days=WALKING_DISTANCE_MAX_PAST_DAYS)
+    if recorded is not None and oldest <= recorded <= today:
+        return None
+    response = (operation.get("responses") or {}).get("400")
+    content = ((response or {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("invalidDate") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "INVALID_REQUEST",
+        "message": "記録日は日本時間の今日から過去7日までの暦日にしてください。",
+    }
+
+
 def period_example(operation: dict, request_target: str, default_example):
     """period クエリがあるホーム集計は、同じ期間の example を返す。体型ステージは期間で変えない。"""
     period = parse_qs(urlsplit(request_target).query).get("period", [None])[0]
@@ -198,6 +232,9 @@ class MockHandler(BaseHTTPRequestHandler):
             period_error = invalid_period_error(operation, self.path)
             if period_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, period_error)
+            walking_date_error = invalid_walking_date_error(operation, request_path)
+            if walking_date_error is not None:
+                return self.send_json(HTTP_BAD_REQUEST, walking_date_error)
             code, example = success_response(operation)
             self.remember_accepted_deletion_key(operation, int(code), example)
             return self.send_json(int(code), period_example(operation, self.path, example))

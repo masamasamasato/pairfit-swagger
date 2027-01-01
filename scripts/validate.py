@@ -439,6 +439,23 @@ def main() -> int:
         ng("PUT /v1/walking-distances/{recorded_date}: distance_km が 0.1km 単位ではない")
     else:
         ok("PUT /v1/walking-distances/{recorded_date}: distance_km は 0.1km 単位")
+    walking_operation = spec["paths"]["/v1/walking-distances/{recorded_date}"]["put"]
+    walking_description = walking_operation.get("description") or ""
+    walking_date = next(
+        parameter for parameter in walking_operation["parameters"] if parameter.get("name") == "recorded_date"
+    )
+    walking_date_description = walking_date.get("description") or ""
+    walking_examples = walking_operation["responses"]["400"]["content"]["application/json"].get("examples") or {}
+    if "日本時間の暦日" not in walking_description or "日本時間の暦日" not in walking_date_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: recorded_date が日本時間の暦日だと書かれていない")
+    elif "WALKING_DISTANCE_MAX_PAST_DAYS" not in walking_description or "WALKING_DISTANCE_MAX_PAST_DAYS" not in walking_date_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 過去日数の上限が定数で書かれていない")
+    elif "iPhone と Apple Watch の重複を除いた合計" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: iPhone と Apple Watch の重複除外がない")
+    elif "invalidDate" not in walking_examples:
+        ng("PUT /v1/walking-distances/{recorded_date}: 範囲外の記録日の 400 example がない")
+    else:
+        ok("PUT /v1/walking-distances/{recorded_date}: 日本時間の暦日、過去日数の定数、Watch の重複除外がある")
 
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]

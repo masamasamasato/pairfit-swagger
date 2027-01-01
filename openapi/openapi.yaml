@@ -828,6 +828,10 @@ paths:
 
         `source` が `healthkit` のときはヘルスケアから取り込んだ距離、`manual` のときは手入力の距離である。ホーム集計は、同じ日の散歩距離とこの歩行距離の大きい方だけを使う。
 
+        `recorded_date` は日本時間の暦日である。日本時間の今日より後の日付と、定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は 400 を返す。
+
+        ヘルスケアの距離は、iPhone と Apple Watch の重複を除いた合計を使う。
+
         '
       parameters:
       - name: recorded_date
@@ -836,7 +840,7 @@ paths:
         schema:
           type: string
           format: date
-        description: 記録日。`YYYY-MM-DD`。
+        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。
       requestBody:
         required: true
         content:
@@ -870,6 +874,11 @@ paths:
                   value:
                     code: INVALID_WALKING_DISTANCE
                     message: 歩行距離は 0.1km 単位で入力してください。
+                invalidDate:
+                  summary: 記録日が受け付けられない
+                  value:
+                    code: INVALID_REQUEST
+                    message: 記録日は日本時間の今日から過去7日までの暦日にしてください。
                 invalidRequest:
                   summary: 入力値が不正
                   value:

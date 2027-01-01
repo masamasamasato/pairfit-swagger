@@ -37,3 +37,7 @@ EXPECTED_API_COUNT = 25
 ARGUMENT_ERROR_CODE = 2
 # 成功ステータス
 HTTP_OK = 200
+# 歩行距離の記録日として受け付ける、日本時間の今日から見た過去日数の上限（日）
+WALKING_DISTANCE_MAX_PAST_DAYS = 7
+# 記録日の暦日を決める時間帯
+JAPAN_TIMEZONE = "Asia/Tokyo"

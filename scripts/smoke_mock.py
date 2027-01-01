@@ -32,7 +32,9 @@ from mock_constants import (
     MOCK_PORT,
     STARTUP_POLL_LIMIT,
     STARTUP_POLL_SECONDS,
+    WALKING_DISTANCE_MAX_PAST_DAYS,
 )
+from mock_server import japan_today
 from validate import resolve, schema_errors
 
 import mock_server
@@ -41,6 +43,12 @@ ROOT = Path(__file__).resolve().parent.parent
 BASE_URL = f"http://localhost:{MOCK_PORT}"
 PATH_SAMPLE = "2026-12-29"
 LIST_AUTH_HEADERS = ["Authorization: Bearer mock-token"]
+
+
+def smoke_path(template: str) -> str:
+    if "{recorded_date}" in template and template.startswith("/v1/walking-distances/"):
+        return template.replace("{recorded_date}", japan_today().isoformat())
+    return re.sub(r"\{[^}]+\}", PATH_SAMPLE, template)
 
 
 def request(method: str, path: str, list_headers: list[str]) -> tuple[int, str]:
@@ -84,7 +92,7 @@ def run_checks():
     aws_spec = yaml.safe_load(TARGET.read_text(encoding="utf-8"))
     case_number = 0
     for template, path_item in spec["paths"].items():
-        path = re.sub(r"\{[^}]+\}", PATH_SAMPLE, template)
+        path = smoke_path(template)
         for method, operation in path_item.items():
             if method not in METHODS or method == "options":
                 continue
@@ -349,6 +357,21 @@ def run_checks():
         assert status == 400, f"GET {path}: ステータス {status}、期待値 400、本文 {body}"
         assert json.loads(body) == invalid_period, f"GET {path}: JSONが INVALID_PERIOD の example と異なります: {body}"
         print(f"ケース{case_number}：GET {path} のとき、400 INVALID_PERIOD を返すことを確認する")
+        case_number += 1
+
+    walking_examples = spec["paths"]["/v1/walking-distances/{recorded_date}"]["put"]["responses"]["400"]["content"]["application/json"]["examples"]
+    invalid_date = walking_examples["invalidDate"]["value"]
+    today = japan_today()
+    rejected_dates = (
+        today.replace(year=today.year + 1).isoformat(),
+        (today.fromordinal(today.toordinal() - WALKING_DISTANCE_MAX_PAST_DAYS - 1)).isoformat(),
+    )
+    for recorded_date in rejected_dates:
+        path = f"/v1/walking-distances/{recorded_date}"
+        status, body = request("PUT", path, LIST_AUTH_HEADERS)
+        assert status == 400, f"PUT {path}: ステータス {status}、期待値 400、本文 {body}"
+        assert json.loads(body) == invalid_date, f"PUT {path}: JSONが範囲外の記録日の example と異なります: {body}"
+        print(f"ケース{case_number}：PUT {path} のとき、400 を返すことを確認する")
         case_number += 1
 
 
