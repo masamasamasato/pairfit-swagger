@@ -32,6 +32,7 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 | ペア連携 | `joinPair` | 招待コードによるペア連携 | POST | `/v1/pair/join` | S-00b 初回利用、S-06 プロフィール（展開） |
 | ペア連携 | `deletePair` | ペア解除 | DELETE | `/v1/pair` | S-06 プロフィール（展開） |
 | ホーム集計 | `getHomeSummary` | ホーム集計取得 | GET | `/v1/home/summary?period=week\|month\|start` | S-01 ホーム |
+| 歩行距離 | `saveWalkingDistance` | 歩行距離保存 | PUT | `/v1/walking-distances/{recorded_date}` | S-01 ホーム、S-07 データ管理 |
 | 体重記録 | `listWeights` | 体重記録一覧取得 | GET | `/v1/weights?period=week\|month\|start` | S-03 記録 |
 | 体重記録 | `saveWeight` | 体重記録保存 | POST | `/v1/weights` | S-04 体重記録シート |
 | 体重記録 | `deleteWeight` | 体重記録削除 | DELETE | `/v1/weights/{recorded_date}` | S-03 記録 |
@@ -97,7 +98,7 @@ curl -i http://localhost:4010/v1/me -H 'Authorization: Bearer mock-token' -H 'Pr
 npm run test:mock
 ```
 
-`npm run test:mock` はサーバーを起動して全24 APIを検証し、終了時に停止する。実行前に、手動で起動したサーバーは止めておく。
+`npm run test:mock` はサーバーを起動して全25 APIを検証し、終了時に停止する。実行前に、手動で起動したサーバーは止めておく。
 
 </details>
 
