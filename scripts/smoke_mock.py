@@ -185,6 +185,16 @@ def run_checks():
     print(f"ケース{case_number}：DELETE /v1/account を再試行キーだけで呼ぶとき、削除ジョブを返すことを確認する")
     case_number += 1
 
+    unknown_key_status, unknown_key_body = request(
+        "DELETE", "/v1/account", ["Deletion-Request-Key: req_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+    )
+    assert unknown_key_status == HTTP_UNAUTHORIZED, (
+        f"DELETE /v1/account: 未登録の再試行キーだけで {unknown_key_status} が返りました"
+    )
+    assert json.loads(unknown_key_body) == unauthorized
+    print(f"ケース{case_number}：DELETE /v1/account を未登録の再試行キーだけで呼ぶとき、401 を返すことを確認する")
+    case_number += 1
+
     missing_key_status, missing_key_body = request("DELETE", "/v1/account", LIST_AUTH_HEADERS)
     assert missing_key_status == 400, f"DELETE /v1/account: 再試行キーなしで {missing_key_status} が返りました"
     assert json.loads(missing_key_body) == {

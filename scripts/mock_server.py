@@ -68,6 +68,7 @@ INVALID_REQUEST = {"code": "INVALID_REQUEST", "message": "入力内容を確認�
 KNOWN_DELETION_RECEIPT = (
     spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]["deletion_receipt"]
 )
+KNOWN_DELETION_REQUEST_KEY = "req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"
 
 
 def deletion_secret_is_valid(value: str) -> bool:
@@ -85,7 +86,8 @@ def request_is_authorized(operation: dict, headers) -> bool:
     if "Authorization" in headers:
         return True
     if operation_id == "deleteAccount":
-        return bool((headers.get("Deletion-Request-Key") or "").strip())
+        request_key = (headers.get("Deletion-Request-Key") or "").strip()
+        return deletion_secret_is_valid(request_key) and request_key == KNOWN_DELETION_REQUEST_KEY
     return False
 
 
