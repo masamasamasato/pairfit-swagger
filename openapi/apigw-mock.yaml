@@ -18,7 +18,7 @@ info:
 
     - 生体重・BMI は本人向けの API（GET /v1/me、GET /v1/weights）だけで返す。
 
-    - 距離は、散歩記録と、ヘルスケアまたは手入力の歩行距離のうち、同じ日は大きい方だけを反映する。散歩と歩行距離を足し合わせない。
+    - 距離は、散歩記録と、ヘルスケアの歩行距離のうち、同じ日は大きい方だけを反映する。散歩と歩行距離を足し合わせない。ヘルスケアを許可しない人は、散歩記録の距離だけで対決する。
 
 
     ## 認証
@@ -60,7 +60,7 @@ tags:
 - name: 体重記録
   description: WeightLogs テーブル。S-03 記録・S-04 体重記録シートで使う。
 - name: 歩行距離
-  description: ヘルスケアまたは手入力の日次歩行距離。ホームの距離対決に使う。
+  description: ヘルスケアの日次歩行距離。ホームの距離対決に使う。
 - name: 散歩セッション
   description: WalkSessions テーブル。S-02a 散歩・S-02d 過去の散歩一覧・S-02f 散歩の記録サマリーで使う。
 - name: スポット・メディア
@@ -1130,7 +1130,7 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
-        距離は、散歩記録と歩行距離のうち、同じ日は大きい方だけを使う。歩行距離はヘルスケアの自動取り込み、または許可しない人の手入力である。
+        距離は、散歩記録と歩行距離のうち、同じ日は大きい方だけを使う。歩行距離はヘルスケアの自動取り込みだけである。ヘルスケアを許可しない人は、散歩記録の距離だけで対決する。
 
         '
       parameters:
@@ -1485,7 +1485,7 @@ paths:
       summary: 歩行距離保存
       description: 'その日の歩行距離を保存する。同じ日付があれば上書きする。
 
-        `source` が `healthkit` のときはヘルスケアから取り込んだ距離、`manual` のときは手入力の距離である。ホーム集計は、同じ日の散歩距離とこの歩行距離の大きい方だけを使う。
+        `source` は `healthkit` だけを受け付ける。ヘルスケアから取り込んだ距離である。ホーム集計は、同じ日の散歩距離とこの歩行距離の大きい方だけを使う。ヘルスケアを許可しない人は、この API を呼ばず、散歩記録の距離だけで対決する。
 
         `recorded_date` は日本時間の暦日である。日本時間の今日より後の日付と、定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は 400 を返す。
 
@@ -3855,8 +3855,7 @@ components:
           type: string
           enum:
           - healthkit
-          - manual
-          description: healthkit はヘルスケアの自動取り込み、manual は手入力。
+          description: healthkit はヘルスケアの自動取り込み。
     WalkingDistance:
       type: object
       required:
@@ -3875,7 +3874,6 @@ components:
           type: string
           enum:
           - healthkit
-          - manual
         updated_at:
           type: string
           format: date-time

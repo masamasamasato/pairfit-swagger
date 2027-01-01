@@ -464,8 +464,17 @@ def main() -> int:
         ng("PUT /v1/walking-distances/{recorded_date}: バッチを使わない記述がない")
     elif "WEEKLY_RESULT_CLOSED" not in walking_description or "再送しない" not in walking_description:
         ng("PUT /v1/walking-distances/{recorded_date}: 確定後の拒否と iOS が再送しない記述がない")
+    elif "manual" in walking_description or "手入力" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 手入力の記述が残っている")
+    elif "healthkit" not in walking_description or "散歩記録の距離だけで対決する" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: ヘルスケアだけを受け付け、許可しない人は散歩だけで対決する記述がない")
     else:
-        ok("PUT /v1/walking-distances/{recorded_date}: 日本時間の暦日、過去日数の定数、Watch の重複除外、確定後の拒否がある")
+        source_enum = spec["components"]["schemas"]["WalkingDistanceInput"]["properties"]["source"].get("enum") or []
+        response_enum = spec["components"]["schemas"]["WalkingDistance"]["properties"]["source"].get("enum") or []
+        if source_enum != ["healthkit"] or response_enum != ["healthkit"]:
+            ng("PUT /v1/walking-distances/{recorded_date}: source が healthkit だけではない")
+        else:
+            ok("PUT /v1/walking-distances/{recorded_date}: 日本時間の暦日、過去日数の定数、Watch の重複除外、確定後の拒否、手入力なしがある")
 
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]

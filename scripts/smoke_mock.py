@@ -392,6 +392,31 @@ def run_checks():
         print(f"ケース{case_number}：PUT {closed_path} のとき、最終確定の前なら 200 を返すことを確認する")
     case_number += 1
 
+    invalid_request = walking_examples["invalidRequest"]["value"]
+    manual_path = f"/v1/walking-distances/{today.isoformat()}"
+    with tempfile.TemporaryDirectory() as temp_dir:
+        body_file = Path(temp_dir) / "manual.json"
+        completed = subprocess.run(
+            [
+                "curl", "--silent", "--show-error", "--noproxy", "*",
+                "--max-time", str(CURL_TIMEOUT_SECONDS),
+                "--output", str(body_file),
+                "--write-out", "%{http_code}",
+                "--request", "PUT",
+                "--header", "Authorization: Bearer mock-token",
+                "--header", "Content-Type: application/json",
+                "--data", json.dumps({"distance_km": 1.2, "source": "manual"}),
+                BASE_URL + manual_path,
+            ],
+            check=True, capture_output=True, text=True,
+        )
+        status = int(completed.stdout)
+        body = body_file.read_text(encoding="utf-8")
+    assert status == 400, f"PUT {manual_path}: ステータス {status}、期待値 400、本文 {body}"
+    assert json.loads(body) == invalid_request, f"PUT {manual_path}: JSONが入力不正の example と異なります: {body}"
+    print(f"ケース{case_number}：PUT {manual_path} で source が manual のとき、400 を返すことを確認する")
+    case_number += 1
+
 
 def is_listening() -> bool:
     try:

@@ -35,6 +35,7 @@ from mock_constants import (
     ROUTE_PROBE_ADDRESS,
     WALKING_DATE_PATTERN,
     WALKING_DISTANCE_MAX_PAST_DAYS,
+    WALKING_SOURCE_HEALTHKIT,
     WEEKLY_RESULT_CUTOFF_HOUR,
     WEEKLY_RESULT_CUTOFF_MINUTE,
 )
@@ -180,6 +181,29 @@ def closed_walking_week_error(operation: dict, request_path: str):
     }
 
 
+def invalid_walking_source_error(operation: dict, raw_body: bytes):
+    """歩行距離の source が healthkit 以外なら、仕様どおり 400 の example を返す。"""
+    if operation.get("operationId") != "saveWalkingDistance" or not raw_body:
+        return None
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or "source" not in payload:
+        return None
+    if payload.get("source") == WALKING_SOURCE_HEALTHKIT:
+        return None
+    response = (operation.get("responses") or {}).get("400")
+    content = ((response or {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("invalidRequest") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "INVALID_REQUEST",
+        "message": "入力内容を確認してください。",
+    }
+
+
 def invalid_walking_date_error(operation: dict, request_path: str):
     """歩行距離の記録日が日本時間の範囲外なら、仕様どおり 400 の example を返す。"""
     if operation.get("operationId") != "saveWalkingDistance":
@@ -286,6 +310,11 @@ class MockHandler(BaseHTTPRequestHandler):
             walking_date_error = invalid_walking_date_error(operation, request_path)
             if walking_date_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, walking_date_error)
+            length = int(self.headers.get("Content-Length") or 0)
+            raw_body = self.rfile.read(length) if length > 0 else b""
+            walking_source_error = invalid_walking_source_error(operation, raw_body)
+            if walking_source_error is not None:
+                return self.send_json(HTTP_BAD_REQUEST, walking_source_error)
             closed_week_error = closed_walking_week_error(operation, request_path)
             if closed_week_error is not None:
                 return self.send_json(HTTP_CONFLICT, closed_week_error)

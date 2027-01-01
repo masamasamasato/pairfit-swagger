@@ -51,3 +51,5 @@ WEEKLY_RESULT_CUTOFF_MINUTE = 0
 DAYS_PER_WEEK = 7
 # 競合のステータス
 HTTP_CONFLICT = 409
+# 歩行距離の取り込み元。手入力は受け付けない
+WALKING_SOURCE_HEALTHKIT = "healthkit"
