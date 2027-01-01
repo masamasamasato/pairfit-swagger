@@ -169,17 +169,19 @@ paths:
       summary: アカウント削除
       description: 'データ管理の「アカウントを削除」に使う。削除は非同期で進める。
 
-        受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。
+        クライアントは削除を始める前に秘密の `Deletion-Request-Key` を作り、端末に保存する。DELETE にはこのヘッダーを付ける。同じキーの再送は、新しいジョブを作らず、最初に受け付けたジョブと `deletion_receipt` を返す。202 を受け取れなくても、同じキーで再送すれば receipt を取り戻せる。Cognito を消したあとは JWT が使えないので、再送には `Deletion-Request-Key` だけを使う。
+
+        受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。状態の応答に receipt は含めない。
 
         本人のプロフィール、体重記録、散歩、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
 
-        写真・動画はアップロードした本人のキーだけを消す。本人が作ったスポットを消すときも、パートナーが追加した写真は消さない。残すパートナーのスポットから、消した写真の参照を外す。`POST /v1/media/presigned-upload` で発行した S3 キーは、スポット登録の前から本人に紐づけて記録し、未紐付けのアップロードも消す。
+        写真・動画はアップロードした本人のキーだけを消す。本人が作ったスポットを消すときも、パートナーが追加した写真は消さない。残すパートナーのスポットから、消した写真の参照を外す。削除したキーは、本人とパートナーのどちらの `PATCH /v1/spots/{spot_id}` でも再登録できない。`photo_s3_keys` に削除済みキーが含まれるときは 400 `PHOTO_KEY_DELETED` を返す。`POST /v1/media/presigned-upload` で発行した S3 キーは、スポット登録の前から本人に紐づけて記録し、未紐付けのアップロードも消す。写真は CloudFront の署名付き URL で配信するため、対象キーの CloudFront キャッシュ無効化が終わるまで `completed` にしない。
 
-        削除を始めたら、削除の再試行以外の本人データの書き込みを拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。受付済みの書き込みが終わってから最終消去する。
+        削除を始めたら、本人が発行した未使用の招待コードを無効化する。そのコードでの `POST /v1/pair/join` は 400 `INVALID_INVITE_CODE` を返す。削除の再試行以外の本人データの書き込みも拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。受付済みの書き込みが終わってから最終消去する。
 
         発行済みの署名付き PUT URL は Cognito を消しても有効期限まで使える。既発行 URL の有効期限（例では 900 秒）と進行中の PUT が終わるまで待ち、そのあと S3 を最終消去する。
 
-        Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。
+        Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3、CloudFront のキャッシュ無効化、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。
 
         Sign in with Apple を使う場合は、任意ヘッダー `Apple-Authorization-Code` で authorization code を渡す。DELETE の本文は使わない。サーバーはまず `https://appleid.apple.com/auth/token` でコードをトークンに交換し、得た refresh token または access token で `https://appleid.apple.com/auth/revoke` を呼ぶ。authorization code とトークンはログに出さない。
 
@@ -191,6 +193,9 @@ paths:
 
         '
 
+      security:
+      - cognitoJwt: []
+      - deletionRequestKey: []
       parameters:
       - name: Apple-Authorization-Code
         in: header
@@ -199,6 +204,12 @@ paths:
           type: string
           nullable: true
         description: Sign in with Apple の authorization code。保持済みトークンまたは取り消し完了がある再試行では省略できる。値はログに出さない。
+      - name: Deletion-Request-Key
+        in: header
+        required: true
+        schema:
+          type: string
+        description: クライアントが削除前に作る秘密の再試行キー。同じキーの再送は同じ削除ジョブを返す。値はログに出さない。
       responses:
         '202':
           description: 削除ジョブを受け付けた。完了は GET /v1/account/deletion で確認する。
@@ -264,32 +275,36 @@ paths:
       summary: アカウント削除の状態取得
       description: 'DELETE /v1/account が返した削除ジョブの状態を返す。
 
-        Cognito の削除前は JWT で照会できる。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。
+        Cognito の削除前は JWT で照会できる。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
 
         `status` が `completed` のときだけ、クライアントは削除完了として扱う。
 
         '
       security:
       - cognitoJwt: []
-      - {}
+      - deletionReceipt: []
       parameters:
       - name: Deletion-Receipt
         in: header
         required: false
         schema:
           type: string
-          nullable: true
-        description: DELETE /v1/account が返した照会用の receipt。Cognito 削除後の確認に使う。値はログに出さない。
+        description: DELETE /v1/account が返した照会用の receipt。Cognito 削除後の確認に使う。JWT がないときは必須。値はログに出さない。
       responses:
         '200':
-          description: 削除ジョブの状態
+          description: 削除ジョブの状態。receipt は返さない。
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: 状態と receipt をキャッシュしない。
+              example: no-store
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AccountDeletionJob'
+                $ref: '#/components/schemas/AccountDeletionStatus'
               example:
                 deletion_id: del_01J8ZK9A1B
-                deletion_receipt: rcpt_01J8ZK9A1B
                 status: completed
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -458,7 +473,7 @@ paths:
       - ペア連携
       operationId: joinPair
       summary: 招待コードによるペア連携
-      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。参加するには、名前・性別・身長の登録が必要。
+      description: S-00b 初回利用の「招待コードで連携」と、S-06 プロフィール展開のパートナー連携で使う。参加するには、名前・性別・身長の登録が必要。発行者がアカウント削除を始めた招待コードは無効で、400 INVALID_INVITE_CODE を返す。
       requestBody:
         required: true
         content:
@@ -1226,7 +1241,7 @@ paths:
       summary: スポット更新
       description: 'S-02c スポット詳細シートの保存に使う。送った項目だけを更新する。
 
-        photo_s3_keys を送った場合は、写真・動画の一覧をその配列で置き換える（追加・削除の両方に使う）。
+        photo_s3_keys を送った場合は、写真・動画の一覧をその配列で置き換える（追加・削除の両方に使う）。アカウント削除で消したキーは、パートナーの更新でも再登録できない。含まれるときは 400 `PHOTO_KEY_DELETED` を返す。
 
         '
       parameters:
@@ -1267,7 +1282,22 @@ paths:
                   media_type: photo
                   url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: 入力値が不正、またはアカウント削除で消した写真キーを再登録しようとした
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
+                photoKeyDeleted:
+                  summary: アカウント削除で消した写真キーを再登録しようとした
+                  value:
+                    code: PHOTO_KEY_DELETED
+                    message: 削除された写真は登録できません。
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1597,6 +1627,16 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Amazon Cognito（Sign in with Apple）が発行した JWT。開発中のモック API では検証しない。
+    deletionReceipt:
+      type: apiKey
+      in: header
+      name: Deletion-Receipt
+      description: アカウント削除の状態照会に使う receipt。JWT の代わりに使える。
+    deletionRequestKey:
+      type: apiKey
+      in: header
+      name: Deletion-Request-Key
+      description: アカウント削除の再試行キー。Cognito 削除後の DELETE 再送に使う。
   parameters:
     Period:
       name: period
@@ -1705,6 +1745,22 @@ components:
         deletion_receipt:
           type: string
           description: Cognito 削除後も状態を照会するための receipt。ログに出さない。
+        status:
+          type: string
+          enum:
+          - pending
+          - completed
+          - failed
+          description: pending は処理中、completed は削除完了、failed は再試行が必要
+    AccountDeletionStatus:
+      type: object
+      required:
+      - deletion_id
+      - status
+      properties:
+        deletion_id:
+          type: string
+          description: 削除ジョブ ID
         status:
           type: string
           enum:

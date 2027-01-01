@@ -137,6 +137,25 @@ def run_checks():
             print(f"ケース{case_number}：{method.upper()} {template} のとき、OpenAPIと一致するレスポンスであることを確認する")
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
 
+    receipt_status, receipt_body = request(
+        "GET", "/v1/account/deletion", ["Deletion-Receipt: rcpt_01J8ZK9A1B"]
+    )
+    deletion_example = spec["paths"]["/v1/account/deletion"]["get"]["responses"]["200"]["content"]["application/json"]["example"]
+    assert receipt_status == HTTP_OK, f"GET /v1/account/deletion: receipt だけで {receipt_status} が返りました"
+    assert json.loads(receipt_body) == deletion_example, f"GET /v1/account/deletion: receipt だけの JSON が example と異なります: {receipt_body}"
+    assert "deletion_receipt" not in json.loads(receipt_body)
+    print(f"ケース{case_number}：GET /v1/account/deletion を receipt だけで呼ぶとき、状態を返すことを確認する")
+    case_number += 1
+
+    retry_status, retry_body = request(
+        "DELETE", "/v1/account", ["Deletion-Request-Key: req_01J8ZK9A1B"]
+    )
+    delete_example = spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]
+    assert retry_status == 202, f"DELETE /v1/account: 再試行キーだけで {retry_status} が返りました"
+    assert json.loads(retry_body) == delete_example, f"DELETE /v1/account: 再試行キーだけの JSON が example と異なります: {retry_body}"
+    print(f"ケース{case_number}：DELETE /v1/account を再試行キーだけで呼ぶとき、削除ジョブを返すことを確認する")
+    case_number += 1
+
     home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
     me_stage = spec["paths"]["/v1/me"]["get"]["responses"]["200"]["content"]["application/json"]["example"]["body_stage"]
     for period in ("week", "month", "start"):

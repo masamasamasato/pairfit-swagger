@@ -32,7 +32,7 @@ from mock_constants import (
 spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
 MAP_CORS_BY_HEADER = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer,Apple-Authorization-Code,Deletion-Receipt",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key",
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 }
 
@@ -63,6 +63,20 @@ UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["appli
 
 
 VALID_PERIODS = {"week", "month", "start"}
+
+
+def request_is_authorized(operation: dict, headers) -> bool:
+    list_security = operation.get("security", spec.get("security", []))
+    if not list_security:
+        return True
+    if "Authorization" in headers:
+        return True
+    operation_id = operation.get("operationId")
+    if operation_id == "getAccountDeletion":
+        return bool((headers.get("Deletion-Receipt") or "").strip())
+    if operation_id == "deleteAccount":
+        return bool((headers.get("Deletion-Request-Key") or "").strip())
+    return False
 
 
 def operation_uses_period(operation: dict) -> bool:
@@ -116,6 +130,8 @@ class MockHandler(BaseHTTPRequestHandler):
         if status != HTTP_NO_CONTENT:
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
+        if getattr(self, "cache_control", None):
+            self.send_header("Cache-Control", self.cache_control)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -135,8 +151,8 @@ class MockHandler(BaseHTTPRequestHandler):
         if operation is None:
             return self.send_json(HTTP_NOT_FOUND, {"code": "NOT_FOUND", "message": "該当するAPIが見つかりません。"})
 
-        list_security = operation.get("security", spec.get("security", []))
-        if list_security and "Authorization" not in self.headers:
+        self.cache_control = "no-store" if operation.get("operationId") == "getAccountDeletion" else None
+        if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
 
         prefer = self.headers.get("Prefer", "")
