@@ -3830,7 +3830,7 @@ components:
       properties:
         s3_key:
           type: string
-          description: S3 オブジェクトキー（Spots テーブルの photo_s3_keys）
+          description: S3 オブジェクトキー（Spots テーブルの photo_s3_keys）。アップロードする利用者の Cognito sub を含む。
         media_type:
           type: string
           enum:
