@@ -142,7 +142,7 @@ def run_checks():
                     }
                 else:
                     assert no_auth_status == HTTP_UNAUTHORIZED, f"{method} {path}: 認証なしで {no_auth_status} が返りました"
-                    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+                    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["unauthorized"]["value"]
                     assert json.loads(no_auth_body) == unauthorized
             print(f"ケース{case_number}：{method.upper()} {template} のとき、OpenAPIと一致するレスポンスであることを確認する")
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
@@ -157,7 +157,7 @@ def run_checks():
     print(f"ケース{case_number}：GET /v1/account/deletion を receipt だけで呼ぶとき、状態を返すことを確認する")
     case_number += 1
 
-    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["unauthorized"]["value"]
     unknown_receipt = "rcpt_" + ("a" * 32)
     for label, receipt in (
         ("形式不正", "x"),
@@ -181,6 +181,46 @@ def run_checks():
     )
     assert json.loads(jwt_and_bad_body) == unauthorized
     print(f"ケース{case_number}：GET /v1/account/deletion を JWT と形式不正の receipt で呼ぶとき、401 を返すことを確認する")
+    case_number += 1
+
+    receipt_and_deleted_status, receipt_and_deleted_body = request(
+        "GET",
+        "/v1/account/deletion",
+        [
+            "Authorization: Bearer deleted-account",
+            "Deletion-Receipt: rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9",
+        ],
+    )
+    assert receipt_and_deleted_status == HTTP_OK, (
+        f"GET /v1/account/deletion: 有効な receipt と削除済みトークンで {receipt_and_deleted_status} が返りました"
+    )
+    assert json.loads(receipt_and_deleted_body) == deletion_example
+    print(f"ケース{case_number}：GET /v1/account/deletion を有効な receipt と削除済みトークンで呼ぶとき、receipt だけで状態を返すことを確認する")
+    case_number += 1
+
+    bad_receipt_and_deleted_status, bad_receipt_and_deleted_body = request(
+        "GET",
+        "/v1/account/deletion",
+        ["Authorization: Bearer deleted-account", "Deletion-Receipt: x"],
+    )
+    assert bad_receipt_and_deleted_status == HTTP_UNAUTHORIZED, (
+        f"GET /v1/account/deletion: 形式不正 receipt と削除済みトークンで {bad_receipt_and_deleted_status} が返りました"
+    )
+    assert json.loads(bad_receipt_and_deleted_body) == unauthorized
+    print(f"ケース{case_number}：GET /v1/account/deletion を形式不正の receipt と削除済みトークンで呼ぶとき、UNAUTHORIZED を返すことを確認する")
+    case_number += 1
+
+    deleted_status, deleted_body = request("GET", "/v1/me", ["Authorization: Bearer deleted-account"])
+    account_deleted = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["accountDeleted"]["value"]
+    assert deleted_status == HTTP_UNAUTHORIZED, f"GET /v1/me: 削除済みアカウントの古いトークンで {deleted_status} が返りました"
+    assert json.loads(deleted_body) == account_deleted, f"GET /v1/me: 削除済みアカウントの JSON が ACCOUNT_DELETED と異なります: {deleted_body}"
+    print(f"ケース{case_number}：GET /v1/me を削除済みアカウントの古いトークンで呼ぶとき、401 ACCOUNT_DELETED を返すことを確認する")
+    case_number += 1
+
+    lower_scheme_status, lower_scheme_body = request("GET", "/v1/me", ["Authorization: bearer deleted-account"])
+    assert lower_scheme_status == HTTP_UNAUTHORIZED, f"GET /v1/me: 小文字の bearer で {lower_scheme_status} が返りました"
+    assert json.loads(lower_scheme_body) == account_deleted, f"GET /v1/me: 小文字の bearer の JSON が ACCOUNT_DELETED と異なります: {lower_scheme_body}"
+    print(f"ケース{case_number}：GET /v1/me を小文字の bearer と削除済みトークンで呼ぶとき、401 ACCOUNT_DELETED を返すことを確認する")
     case_number += 1
 
     retry_status, retry_body = request(

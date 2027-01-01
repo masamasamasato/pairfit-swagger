@@ -60,7 +60,14 @@ list_routes = [
     for method, operation in path_item.items()
     if method in METHODS and method != "options"
 ]
-UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["unauthorized"]["value"]
+ACCOUNT_DELETED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["accountDeleted"]["value"]
+DELETED_ACCOUNT_TOKEN = "deleted-account"
+
+
+def authorization_is_deleted_account(header: str) -> bool:
+    parts = header.strip().split(None, 1)
+    return len(parts) == 2 and parts[0].lower() == "bearer" and parts[1] == DELETED_ACCOUNT_TOKEN
 
 
 VALID_PERIODS = {"week", "month", "start"}
@@ -172,6 +179,15 @@ class MockHandler(BaseHTTPRequestHandler):
             request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
             if not deletion_secret_is_valid(request_key):
                 return self.send_json(HTTP_BAD_REQUEST, INVALID_REQUEST)
+
+        receipt_only_status = (
+            operation.get("operationId") == "getAccountDeletion" and "Deletion-Receipt" in self.headers
+        )
+        if (
+            not receipt_only_status
+            and authorization_is_deleted_account(self.headers.get("Authorization") or "")
+        ):
+            return self.send_json(HTTP_UNAUTHORIZED, ACCOUNT_DELETED)
 
         if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)

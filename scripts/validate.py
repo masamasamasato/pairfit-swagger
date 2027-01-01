@@ -348,6 +348,54 @@ def main() -> int:
         ng("DELETE /v1/account: パートナーも削除中なら引き継ぎスポットを作らない記述がない")
     elif "削除の完了後に引き継ぎスポットを残さない" not in delete_description:
         ng("DELETE /v1/account: 双方の削除後に引き継ぎスポットを残さない記述がない")
+    elif "`deletion_started` は false にする" not in delete_description:
+        ng("DELETE /v1/account: 開始前の failed で deletion_started を false にする記述がない")
+    elif "この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない" not in delete_description:
+        ng("DELETE /v1/account: 開始前の failed では書き込み拒否を始めない記述がない")
+    elif "`deletion_started` は true のままにする" not in delete_description:
+        ng("DELETE /v1/account: 開始後の failed で deletion_started を true のままにする記述がない")
+    elif "この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する" not in delete_description:
+        ng("DELETE /v1/account: 開始後の failed では書き込み拒否を維持する記述がない")
+    elif "`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない" not in get_description:
+        ng("GET /v1/account/deletion: 開始前の failed を deletion_started で見分ける記述がない")
+    elif "`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し" not in get_description:
+        ng("GET /v1/account/deletion: 開始後の failed を deletion_started で見分ける記述がない")
+    elif "`completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける" not in get_description:
+        ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日まで受け付ける記述がない")
+    elif "7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す" not in get_description:
+        ng("GET /v1/account/deletion: 7 日を過ぎた receipt に ACCOUNT_DELETED を返す記述がない")
+    elif "一度受け付けた receipt の照合情報は破棄しない" not in get_description:
+        ng("GET /v1/account/deletion: receipt の照合情報を破棄しない記述がない")
+    elif "保持上限は設けない" not in get_description:
+        ng("GET /v1/account/deletion: receipt の照合情報に保持上限を設けない記述がない")
+    elif "破棄して未登録の receipt と同じ 401 `UNAUTHORIZED` にしない" not in get_description:
+        ng("GET /v1/account/deletion: 期限切れ receipt を UNAUTHORIZED にしない記述がない")
+    elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
+        ng("GET /v1/account/deletion: 期限切れ receipt の ACCOUNT_DELETED を削除完了として扱う記述がない")
+    elif "削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない" not in get_description:
+        ng("GET /v1/account/deletion: JWT の ACCOUNT_DELETED だけでは削除完了としない記述がない")
+    elif "`Deletion-Receipt` を持つ端末は、receipt 照会で `completed`" not in get_description:
+        ng("GET /v1/account/deletion: receipt を持つ端末が completed まで照会を続ける記述がない")
+    elif "署名を検証できた JWT で、期限切れも含む" not in spec["info"]["description"]:
+        ng("認証: 期限切れでも署名を検証できた削除済み JWT に ACCOUNT_DELETED を返す記述がない")
+    elif "削除済みの利用者 ID は `completed` から 7 日まで保持する" not in spec["info"]["description"]:
+        ng("認証: 削除済みの利用者 ID を completed から 7 日保持する記述がない")
+    elif "通常の JWT 検証に成功した未削除の利用者は認証を通す" not in spec["info"]["description"]:
+        ng("認証: 未削除利用者の有効な JWT を通す記述がない")
+    elif "削除済みの利用者 ID を保持していないときは 401 `UNAUTHORIZED`" in spec["info"]["description"]:
+        ng("認証: 未削除利用者まで拒否する記述が残っている")
+    elif "通常の JWT 検証に成功した未削除の利用者は認証を通す" not in spec["components"]["responses"]["Unauthorized"]["description"]:
+        ng("認証: Unauthorized に未削除利用者を通す記述がない")
+    elif set((spec["components"]["responses"]["Unauthorized"]["content"]["application/json"].get("examples") or {})) != {"unauthorized", "accountDeleted"}:
+        ng("認証: Unauthorized に unauthorized と accountDeleted の名前付き例がない")
+    elif "AccountDeleted" in spec["components"]["responses"]:
+        ng("認証: 操作から参照しない AccountDeleted が残っている")
+    elif "削除済みの利用者 ID を保持していない" in spec["components"]["responses"]["Unauthorized"]["description"]:
+        ng("認証: Unauthorized に未削除利用者まで拒否する記述が残っている")
+    elif "通常の JWT 検証に成功した未削除の利用者は、この応答にしない" not in spec["paths"]["/v1/account/deletion"]["get"]["responses"]["401"]["description"]:
+        ng("GET /v1/account/deletion: 401 に未削除利用者を拒否しない記述がない")
+    elif "削除済みの利用者 ID を保持していない" in spec["paths"]["/v1/account/deletion"]["get"]["responses"]["401"]["description"]:
+        ng("GET /v1/account/deletion: 401 に未削除利用者まで拒否する記述が残っている")
     elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
         ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
     elif "削除対象のキーは永続的に記録し" not in delete_description or "ObjectCreated" not in delete_description or "CloudFront キャッシュも無効化し直す" not in delete_description:
