@@ -39,5 +39,7 @@ ARGUMENT_ERROR_CODE = 2
 HTTP_OK = 200
 # 歩行距離の記録日として受け付ける、日本時間の今日から見た過去日数の上限（日）
 WALKING_DISTANCE_MAX_PAST_DAYS = 7
+# 歩行距離の記録日が受け付ける形式。YYYY-MM-DD 以外は 400 にする
+WALKING_DATE_PATTERN = r"\d{4}-\d{2}-\d{2}"
 # 記録日の暦日を決める時間帯
 JAPAN_TIMEZONE = "Asia/Tokyo"

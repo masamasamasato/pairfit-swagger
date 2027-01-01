@@ -31,6 +31,7 @@ from mock_constants import (
     MOCK_HOST,
     MOCK_PORT,
     ROUTE_PROBE_ADDRESS,
+    WALKING_DATE_PATTERN,
     WALKING_DISTANCE_MAX_PAST_DAYS,
 )
 
@@ -139,10 +140,13 @@ def invalid_walking_date_error(operation: dict, request_path: str):
     matched = re.fullmatch(r"/v1/walking-distances/([^/]+)", request_path)
     if matched is None:
         return None
-    try:
-        recorded = date.fromisoformat(matched.group(1))
-    except ValueError:
-        recorded = None
+    recorded_text = matched.group(1)
+    recorded = None
+    if re.fullmatch(WALKING_DATE_PATTERN, recorded_text) is not None:
+        try:
+            recorded = date.fromisoformat(recorded_text)
+        except ValueError:
+            recorded = None
     today = japan_today()
     oldest = today - timedelta(days=WALKING_DISTANCE_MAX_PAST_DAYS)
     if recorded is not None and oldest <= recorded <= today:

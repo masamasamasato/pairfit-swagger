@@ -363,8 +363,10 @@ def run_checks():
     invalid_date = walking_examples["invalidDate"]["value"]
     today = japan_today()
     rejected_dates = (
-        today.replace(year=today.year + 1).isoformat(),
+        today.fromordinal(today.toordinal() + 1).isoformat(),
         (today.fromordinal(today.toordinal() - WALKING_DISTANCE_MAX_PAST_DAYS - 1)).isoformat(),
+        today.strftime("%Y%m%d"),
+        today.strftime("%G-W%V-%u"),
     )
     for recorded_date in rejected_dates:
         path = f"/v1/walking-distances/{recorded_date}"
