@@ -586,9 +586,11 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
+        last_week は、直前の月曜 0 時から日曜までの確定した距離を返す。週の勝ち負け表示は、この期間の自分とパートナーの距離を使う。
+
         '
       parameters:
-      - $ref: '#/components/parameters/Period'
+      - $ref: '#/components/parameters/HomePeriod'
       responses:
         '200':
           description: 取得成功
@@ -799,6 +801,60 @@ paths:
                       next_checkpoint:
                         name: 横浜
                         remaining_km: 16.2
+                last_week:
+                  summary: 先週の確定距離
+                  value:
+                    period: last_week
+                    period_start_date: '2026-12-14'
+                    period_end_date: '2026-12-20'
+                    me:
+                      user_id: usr_01J8ZK3M9Q
+                      name: まさと
+                      gender: male
+                      color_code: '#3A668C'
+                      body_stage: 7
+                      weight_change_kg: -0.5
+                      distance_km: 10.1
+                    partner:
+                      user_id: usr_01J8ZK4P7B
+                      name: なな
+                      gender: female
+                      color_code: '#C25934'
+                      body_stage: 7
+                      weight_change_kg: -0.3
+                      distance_km: 11.4
+                    lead:
+                      weight:
+                        leader: me
+                        diff_kg: 0.2
+                      distance:
+                        leader: partner
+                        diff_km: 1.3
+                    weight_series:
+                    - date: '2026-12-14'
+                      me_change_kg: 0.0
+                      partner_change_kg: 0.0
+                    - date: '2026-12-20'
+                      me_change_kg: -0.5
+                      partner_change_kg: -0.3
+                    distance_series:
+                    - date: '2026-12-14'
+                      me_distance_km: 1.4
+                      partner_distance_km: 1.8
+                    - date: '2026-12-20'
+                      me_distance_km: 10.1
+                      partner_distance_km: 11.4
+                    travel_challenge:
+                      course_id: kanto
+                      course_name: 関東一周
+                      displayed: true
+                      total_distance_km: 520.0
+                      me_total_distance_km: 18.4
+                      partner_total_distance_km: 31.2
+                      distance_diff_km: 12.8
+                      next_checkpoint:
+                        name: 横浜
+                        remaining_km: 16.2
         '400':
           description: 期間の指定が不正
           content:
@@ -807,7 +863,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 code: INVALID_PERIOD
-                message: period は week、month、start のいずれかを指定してください。
+                message: period は week、month、start、last_week のいずれかを指定してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1699,6 +1755,20 @@ components:
         - start
         default: week
       example: week
+    HomePeriod:
+      name: period
+      in: query
+      required: false
+      description: ホーム集計の期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定距離。省略時は week。
+      schema:
+        type: string
+        enum:
+        - week
+        - month
+        - start
+        - last_week
+        default: week
+      example: week
     WalkId:
       name: walk_id
       in: path
@@ -2091,6 +2161,7 @@ components:
           - week
           - month
           - start
+          - last_week
         period_start_date:
           type: string
           format: date

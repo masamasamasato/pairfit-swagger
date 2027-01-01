@@ -31,7 +31,7 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 | ペア連携 | `createPairInvite` | 招待コード発行 | POST | `/v1/pair/invite` | S-06 プロフィール（展開） |
 | ペア連携 | `joinPair` | 招待コードによるペア連携 | POST | `/v1/pair/join` | S-00b 初回利用、S-06 プロフィール（展開） |
 | ペア連携 | `deletePair` | ペア解除 | DELETE | `/v1/pair` | S-06 プロフィール（展開） |
-| ホーム集計 | `getHomeSummary` | ホーム集計取得 | GET | `/v1/home/summary?period=week\|month\|start` | S-01 ホーム |
+| ホーム集計 | `getHomeSummary` | ホーム集計取得 | GET | `/v1/home/summary?period=week\|month\|start\|last_week` | S-01 ホーム |
 | 体重記録 | `listWeights` | 体重記録一覧取得 | GET | `/v1/weights?period=week\|month\|start` | S-03 記録 |
 | 体重記録 | `saveWeight` | 体重記録保存 | POST | `/v1/weights` | S-04 体重記録シート |
 | 体重記録 | `deleteWeight` | 体重記録削除 | DELETE | `/v1/weights/{recorded_date}` | S-03 記録 |
@@ -120,7 +120,7 @@ npx cdk bootstrap
 npx cdk deploy --require-approval never
 ```
 
-モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。ホーム集計だけは `period=week|month|start` に応じて、同じ体型ステージの期間別 example を返す。
+モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。ホーム集計だけは `period=week|month|start|last_week` に応じて、同じ体型ステージの期間別 example を返す。
 
 ## 仕様を変更するとき
 

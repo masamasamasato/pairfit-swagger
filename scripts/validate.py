@@ -26,6 +26,7 @@ from openapi_spec_validator import OpenAPIV30SpecValidator
 from openapi_spec_validator.readers import read_from_filename
 
 from build_apigw_mock import (
+    HOME_PERIOD_REQUEST_TEMPLATE,
     PERIOD_REQUEST_TEMPLATE,
     home_period_examples,
     home_summary_response_template,
@@ -191,7 +192,12 @@ def main() -> int:
                 continue
             request_template = integ["requestTemplates"]["application/json"]
             if operation_uses_period(operation):
-                if request_template != PERIOD_REQUEST_TEMPLATE:
+                expected_period_template = (
+                    HOME_PERIOD_REQUEST_TEMPLATE
+                    if path == "/v1/home/summary"
+                    else PERIOD_REQUEST_TEMPLATE
+                )
+                if request_template != expected_period_template:
                     ng(f"{label}: 不正な period を 400 にする requestTemplates がない")
                     continue
                 period_error = (integ.get("responses") or {}).get("400") or {}
@@ -232,7 +238,7 @@ def main() -> int:
                     continue
                 examples = home_period_examples(operation)
                 branch_error = None
-                for period_name in ("week", "month", "start"):
+                for period_name in ("week", "month", "start", "last_week"):
                     period_example = examples.get(period_name)
                     try:
                         parsed_period = json.loads(to_mock_json(period_example))
@@ -317,10 +323,10 @@ def main() -> int:
             if list_errors:
                 ng(f"GET /v1/home/summary period={period}: example がスキーマに合わない: {list_errors[:3]}")
     periods = {example.get("period") for example in home_examples if isinstance(example, dict)}
-    if periods != {"week", "month", "start"}:
-        ng(f"GET /v1/home/summary: 期間 example が week/month/start ではない {sorted(periods)}")
+    if periods != {"week", "month", "start", "last_week"}:
+        ng(f"GET /v1/home/summary: 期間 example が week/month/start/last_week ではない {sorted(periods)}")
     else:
-        ok("GET /v1/home/summary: week/month/start の example がある")
+        ok("GET /v1/home/summary: week/month/start/last_week の example がある")
 
     print("[5b] アカウント削除の receipt と Apple 取り消し失敗")
     delete_description = spec["paths"]["/v1/account"]["delete"]["description"]

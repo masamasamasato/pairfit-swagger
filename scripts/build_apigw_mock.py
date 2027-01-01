@@ -4,7 +4,7 @@
 - 各オペレーションに x-amazon-apigateway-integration（type: mock）を埋め込む
 - requestTemplates で成功ステータス（200 / 201 / 204）を指定する
 - responses.default.responseTemplates に example の JSON を埋め込む
-- ホーム集計だけは period クエリに応じて week / month / start の JSON を返す
+- ホーム集計だけは period クエリに応じて week / month / start / last_week の JSON を返す
 - 各パスに CORS 用の OPTIONS メソッドと Access-Control-Allow-* ヘッダを付ける
 - docs/openapi.yaml（Swagger UI 用）へ正本をコピーする
 - AWS モックでは削除用ヘッダーの apiKey 方式を外し、API キー要求にしない
@@ -103,11 +103,28 @@ PERIOD_REQUEST_TEMPLATE = (
     "#end\n"
 )
 
+HOME_PERIOD_REQUEST_TEMPLATE = (
+    "#set($period = $input.params('period'))\n"
+    "#if($period == '' || $period == 'week' || $period == 'month' || $period == 'start' || $period == 'last_week')\n"
+    '{"statusCode":200}\n'
+    "#else\n"
+    '{"statusCode":400}\n'
+    "#end\n"
+)
+
 
 def operation_uses_period(operation: dict) -> bool:
     for parameter in operation.get("parameters") or []:
         ref = parameter.get("$ref", "")
-        if ref.endswith("/Period") or parameter.get("name") == "period":
+        if ref.endswith("/Period") or ref.endswith("/HomePeriod") or parameter.get("name") == "period":
+            return True
+    return False
+
+
+def operation_uses_home_period(operation: dict) -> bool:
+    for parameter in operation.get("parameters") or []:
+        ref = parameter.get("$ref", "")
+        if ref.endswith("/HomePeriod"):
             return True
     return False
 
@@ -131,12 +148,15 @@ def home_summary_response_template(operation: dict) -> str:
     week = to_mock_json(examples["week"])
     month = to_mock_json(examples["month"])
     start = to_mock_json(examples["start"])
+    last_week = to_mock_json(examples["last_week"])
     return (
         "#set($period = $input.params('period'))\n"
         "#if($period == 'month')\n"
         f"{month}\n"
         "#elseif($period == 'start')\n"
         f"{start}\n"
+        "#elseif($period == 'last_week')\n"
+        f"{last_week}\n"
         "#elseif($period == 'week' || $period == '')\n"
         f"{week}\n"
         "#end\n"
@@ -259,7 +279,12 @@ def build(spec: dict) -> dict:
             code, example = success_response(operation)
             add_cors_headers_to_responses(operation)
             template = home_summary_response_template(operation) if path == "/v1/home/summary" and method == "get" else None
-            request_template = PERIOD_REQUEST_TEMPLATE if operation_uses_period(operation) else None
+            if operation_uses_home_period(operation):
+                request_template = HOME_PERIOD_REQUEST_TEMPLATE
+            elif operation_uses_period(operation):
+                request_template = PERIOD_REQUEST_TEMPLATE
+            else:
+                request_template = None
             period_error = invalid_period_response(operation) if operation_uses_period(operation) else None
             operation["x-amazon-apigateway-integration"] = mock_integration(
                 code,

@@ -71,6 +71,7 @@ def authorization_is_deleted_account(header: str) -> bool:
 
 
 VALID_PERIODS = {"week", "month", "start"}
+VALID_HOME_PERIODS = {"week", "month", "start", "last_week"}
 DELETION_SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 INVALID_REQUEST = {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"}
 KNOWN_DELETION_RECEIPT = (
@@ -105,17 +106,26 @@ def request_is_authorized(operation: dict, headers) -> bool:
 def operation_uses_period(operation: dict) -> bool:
     for parameter in operation.get("parameters") or []:
         ref = parameter.get("$ref", "")
-        if ref.endswith("/Period") or parameter.get("name") == "period":
+        if ref.endswith("/Period") or ref.endswith("/HomePeriod") or parameter.get("name") == "period":
+            return True
+    return False
+
+
+def operation_uses_home_period(operation: dict) -> bool:
+    for parameter in operation.get("parameters") or []:
+        ref = parameter.get("$ref", "")
+        if ref.endswith("/HomePeriod"):
             return True
     return False
 
 
 def invalid_period_error(operation: dict, request_target: str):
-    """period が week / month / start 以外なら、仕様どおり 400 の example を返す。"""
+    """period が許可された値以外なら、仕様どおり 400 の example を返す。"""
     if not operation_uses_period(operation):
         return None
     periods = parse_qs(urlsplit(request_target).query).get("period")
-    if not periods or periods[0] in VALID_PERIODS:
+    allowed = VALID_HOME_PERIODS if operation_uses_home_period(operation) else VALID_PERIODS
+    if not periods or periods[0] in allowed:
         return None
     response = (operation.get("responses") or {}).get("400")
     return response_example(response) if response else {
