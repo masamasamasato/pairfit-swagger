@@ -169,7 +169,7 @@ paths:
       summary: アカウント削除
       description: 'データ管理の「アカウントを削除」に使う。削除は非同期で進める。
 
-        クライアントは削除を始める前に秘密の `Deletion-Request-Key` を作り、端末に保存する。キーは暗号学的に安全な乱数で作り、32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` だけにする。DELETE にはこのヘッダーを付ける。欠落または空のキーは 400 `INVALID_REQUEST` を返す。初回は JWT で利用者に紐づけてジョブを作る。同じキーの再送は、新しいジョブを作らず、最初に受け付けたジョブと `deletion_receipt` を返す。キー単独の DELETE は、既存ジョブの再取得と再開に限る。未登録のキー、または JWT の利用者とキーの所有者が一致しない要求は 401 を返す。202 を受け取れなくても、同じキーで再送すれば receipt を取り戻せる。Cognito を消したあとは JWT が使えないので、再送には `Deletion-Request-Key` だけを使う。`deletion_receipt` も同じ強度で作り、推測できない値にする。
+        クライアントは削除を始める前に秘密の `Deletion-Request-Key` を作り、端末に保存する。キーは暗号学的に安全な乱数で作り、32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` だけにする。DELETE にはこのヘッダーを付ける。欠落、空、長さや文字種が制約に合わないキーは 400 `INVALID_REQUEST` を返す。初回は JWT で利用者に紐づけてジョブを作る。同じキーの再送は、新しいジョブを作らず、最初に受け付けたジョブと `deletion_receipt` を返す。キー単独の DELETE は、既存ジョブの再取得と再開に限る。未登録のキー、または JWT の利用者とキーの所有者が一致しない要求は 401 を返す。202 を受け取れなくても、同じキーで再送すれば receipt を取り戻せる。Cognito を消したあとは JWT が使えないので、再送には `Deletion-Request-Key` だけを使う。`deletion_receipt` も同じ強度で作り、推測できない値にする。
 
         受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。状態の応答に receipt は含めない。
 
@@ -296,11 +296,6 @@ paths:
           maxLength: 128
           pattern: '^[A-Za-z0-9_-]+$'
         description: DELETE /v1/account が返した照会用の receipt。暗号学的に安全な乱数で作り、32文字以上128文字以下にする。Cognito 削除後の確認に使う。JWT がないときは必須。値はログに出さない。
-        schema:
-          type: string
-          minLength: 32
-          maxLength: 128
-          pattern: '^[A-Za-z0-9_-]+$'
       responses:
         '200':
           description: 削除ジョブの状態。receipt は返さない。

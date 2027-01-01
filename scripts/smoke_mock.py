@@ -168,6 +168,23 @@ def run_checks():
     print(f"ケース{case_number}：DELETE /v1/account を再試行キーなしで呼ぶとき、400 を返すことを確認する")
     case_number += 1
 
+    invalid_request = {
+        "code": "INVALID_REQUEST",
+        "message": "入力内容を確認してください。",
+    }
+    for invalid_key in ("x", "a" * 129, "req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9!"):
+        invalid_status, invalid_body = request(
+            "DELETE",
+            "/v1/account",
+            LIST_AUTH_HEADERS + [f"Deletion-Request-Key: {invalid_key}"],
+        )
+        assert invalid_status == 400, f"DELETE /v1/account: 不正な再試行キーで {invalid_status} が返りました"
+        assert json.loads(invalid_body) == invalid_request, (
+            f"DELETE /v1/account: 不正な再試行キーの JSON が異なります: {invalid_body}"
+        )
+        print(f"ケース{case_number}：DELETE /v1/account を不正な再試行キーで呼ぶとき、400 を返すことを確認する")
+        case_number += 1
+
     home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
     me_stage = spec["paths"]["/v1/me"]["get"]["responses"]["200"]["content"]["application/json"]["example"]["body_stage"]
     for period in ("week", "month", "start"):

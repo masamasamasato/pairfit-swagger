@@ -7,6 +7,7 @@
 - ホーム集計だけは period クエリに応じて week / month / start の JSON を返す
 - 各パスに CORS 用の OPTIONS メソッドと Access-Control-Allow-* ヘッダを付ける
 - docs/openapi.yaml（Swagger UI 用）へ正本をコピーする
+- AWS モックでは削除用ヘッダーの apiKey 方式を外し、API キー要求にしない
 """
 from __future__ import annotations
 
@@ -217,9 +218,32 @@ def options_method(path_item: dict) -> dict:
     return options
 
 
+# API Gateway は apiKey 方式を使用量プランの API キー要求として扱う。
+# モックには使用量プランがないので、削除用ヘッダーの方式は AWS 向け生成物から外す。
+AWS_MOCK_EXCLUDED_SECURITY = ("deletionReceipt", "deletionRequestKey")
+
+
+def drop_aws_api_key_schemes(mock: dict) -> None:
+    schemes = (mock.get("components") or {}).get("securitySchemes") or {}
+    for name in AWS_MOCK_EXCLUDED_SECURITY:
+        schemes.pop(name, None)
+    for path_item in (mock.get("paths") or {}).values():
+        if not isinstance(path_item, dict):
+            continue
+        for operation in path_item.values():
+            if not isinstance(operation, dict) or "security" not in operation:
+                continue
+            operation["security"] = [
+                requirement
+                for requirement in operation["security"]
+                if not any(name in requirement for name in AWS_MOCK_EXCLUDED_SECURITY)
+            ]
+
+
 def build(spec: dict) -> dict:
     mock = copy.deepcopy(spec)
     mock.setdefault("info", {})["x-pairfit-generated-from"] = "openapi/openapi.yaml"
+    drop_aws_api_key_schemes(mock)
 
     # 共通レスポンス（$ref）にも CORS ヘッダを宣言する
     for resp in (mock.get("components", {}).get("responses", {}) or {}).values():

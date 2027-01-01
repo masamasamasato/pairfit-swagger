@@ -63,6 +63,12 @@ UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["appli
 
 
 VALID_PERIODS = {"week", "month", "start"}
+DELETION_SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+INVALID_REQUEST = {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"}
+
+
+def deletion_secret_is_valid(value: str) -> bool:
+    return bool(DELETION_SECRET_PATTERN.fullmatch(value))
 
 
 def request_is_authorized(operation: dict, headers) -> bool:
@@ -157,11 +163,8 @@ class MockHandler(BaseHTTPRequestHandler):
 
         if operation.get("operationId") == "deleteAccount":
             request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
-            if not request_key:
-                return self.send_json(
-                    HTTP_BAD_REQUEST,
-                    {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"},
-                )
+            if not deletion_secret_is_valid(request_key):
+                return self.send_json(HTTP_BAD_REQUEST, INVALID_REQUEST)
 
         prefer = self.headers.get("Prefer", "")
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
