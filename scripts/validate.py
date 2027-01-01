@@ -466,8 +466,10 @@ def main() -> int:
         ng("PUT /v1/walking-distances/{recorded_date}: 確定後の拒否と iOS が再送しない記述がない")
     elif "散歩の登録も受け付けない" not in walking_description or "オフライン" not in walking_description:
         ng("PUT /v1/walking-distances/{recorded_date}: 確定後の前週の散歩登録を拒否する記述がない")
-    elif "月曜に歩かず" not in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: 月曜に距離が送られない人がいるペアは 12:00 に確定すると書かれていない")
+    elif "どちらかが送らなかった場合" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: どちらかが送らなかった場合は 12:00 に確定すると書かれていない")
+    elif "月曜に歩かず" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 12:00 の確定が、月曜に歩かなかった場合だけに狭まっている")
     elif "manual" in walking_description or "手入力" in walking_description:
         ng("PUT /v1/walking-distances/{recorded_date}: 手入力の記述が残っている")
     elif "healthkit" not in walking_description or "散歩記録の距離だけで対決する" not in walking_description:
