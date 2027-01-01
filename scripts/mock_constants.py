@@ -31,7 +31,7 @@ STARTUP_POLL_LIMIT = 50
 # curl 1回のタイムアウト（秒）
 CURL_TIMEOUT_SECONDS = 10
 # 動作確認の対象となるAPIの数（件）
-EXPECTED_API_COUNT = 23
+EXPECTED_API_COUNT = 24
 
 # 起動引数が不正なときの終了コード
 ARGUMENT_ERROR_CODE = 2

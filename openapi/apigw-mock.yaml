@@ -140,7 +140,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":77.3,"bmi":28.4,"body_stage":7,"pair_status":"paired","pair_id":"pair_01J8ZK5T2A"}'
@@ -205,6 +205,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -218,7 +220,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":77.3,"bmi":28.4,"body_stage":7,"pair_status":"none","pair_id":null}'
@@ -251,7 +253,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,PUT,OPTIONS'''
   /v1/account:
     delete:
@@ -259,23 +261,27 @@ paths:
       - 認証・プロフィール
       operationId: deleteAccount
       summary: アカウント削除
-      description: 'データ管理の「アカウントを削除」に使う。
+      description: 'データ管理の「アカウントを削除」に使う。削除は非同期で進める。
+
+        受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。
 
         本人のプロフィール、体重記録、散歩、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
 
-        `POST /v1/media/presigned-upload` で発行した S3 キーは、スポット登録の前から本人に紐づけて記録する。アカウント削除では、スポットに紐づいた写真・動画と、登録されなかった未紐付けのアップロードの両方を消す。
+        写真・動画はアップロードした本人のキーだけを消す。本人が作ったスポットを消すときも、パートナーが追加した写真は消さない。残すパートナーのスポットから、消した写真の参照を外す。`POST /v1/media/presigned-upload` で発行した S3 キーは、スポット登録の前から本人に紐づけて記録し、未紐付けのアップロードも消す。
 
-        削除を始めたら、その利用者への署名付き PUT URL の新規発行を止める。発行済み URL は Cognito を消しても有効期限まで使えるので、既発行 URL の有効期限（例では 900 秒）と進行中の PUT が終わるまで待ち、そのあと S3 を最終消去する。最終消去が終わるまで 204 を返さない。
+        削除を始めたら、削除の再試行以外の本人データの書き込みを拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。受付済みの書き込みが終わってから最終消去する。
 
-        削除ジョブは途中経過を残す。すでに消えたデータがあっても、同じ削除を再開できる。Cognito のユーザー削除とセッション無効化は最後に行う。認証を先に消して、残データの削除を再試行できなくしない。
+        発行済みの署名付き PUT URL は Cognito を消しても有効期限まで使える。既発行 URL の有効期限（例では 900 秒）と進行中の PUT が終わるまで待ち、そのあと S3 を最終消去する。
 
-        成功時は 204 で本文を返さない。S3、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ 204 とする。
+        Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。
 
         Sign in with Apple を使う場合は、任意ヘッダー `Apple-Authorization-Code` で authorization code を渡す。DELETE の本文は使わない。サーバーはまず `https://appleid.apple.com/auth/token` でコードをトークンに交換し、得た refresh token または access token で `https://appleid.apple.com/auth/revoke` を呼ぶ。authorization code とトークンはログに出さない。
 
-        ヘッダー省略時は、その利用者が Sign in with Apple を使っていなければ取り消しをせず削除を続ける。Sign in with Apple を使っているのにヘッダーがないときは 400 `APPLE_AUTHORIZATION_CODE_REQUIRED` を返し、データは消さない。クライアントは新しい code を付けてやり直す。
+        交換結果の検証済み Apple subject を、削除対象の Cognito 利用者に紐づく Apple ID と照合する。一致しないときは 400 `APPLE_SUBJECT_MISMATCH` を返し、削除を始めない。
 
-        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 を返し、Cognito は消さない。再試行では保持したトークンで取り消しをやり直す。保持したトークンがないときだけ、クライアントは新しい code を渡す。
+        再試行では、保持済みトークンまたは取り消し完了を先に確認する。どちらかがあれば code は不要。どちらもなく、Sign in with Apple を使っていてヘッダーもないときだけ 400 `APPLE_AUTHORIZATION_CODE_REQUIRED` を返す。Sign in with Apple を使っていなければ、ヘッダーがなくても削除を続ける。
+
+        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 を返し、Cognito は消さない。
 
         '
       parameters:
@@ -285,10 +291,18 @@ paths:
         schema:
           type: string
           nullable: true
-        description: Sign in with Apple の authorization code。未使用なら省略する。値はログに出さない。
+        description: Sign in with Apple の authorization code。保持済みトークンまたは取り消し完了がある再試行では省略できる。値はログに出さない。
       responses:
-        '204':
-          description: 削除成功（本文なし）。S3 の最終消去、レコード、必要な Apple の取り消し、Cognito の削除が終わったときだけ返す。
+        '202':
+          description: 削除ジョブを受け付けた。完了は GET /v1/account/deletion で確認する。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeletionJob'
+              example:
+                deletion_id: del_01J8ZK9A1B
+                deletion_receipt: rcpt_01J8ZK9A1B
+                status: pending
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -300,14 +314,14 @@ paths:
               schema:
                 type: string
         '400':
-          description: Apple の authorization code がない、または交換できない。この場合はデータを消さない。
+          description: Apple の authorization code がない、交換できない、または Apple の利用者が一致しない。この場合はデータを消さない。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 appleCodeRequired:
-                  summary: Sign in with Apple の利用者が code を渡していない
+                  summary: 保持済みトークンも取り消し完了もなく、code もない
                   value:
                     code: APPLE_AUTHORIZATION_CODE_REQUIRED
                     message: Apple の確認が必要です。もう一度削除してください。
@@ -316,6 +330,11 @@ paths:
                   value:
                     code: APPLE_AUTHORIZATION_CODE_INVALID
                     message: Apple の確認に失敗しました。もう一度削除してください。
+                appleSubjectMismatch:
+                  summary: code の Apple 利用者が削除対象と一致しない
+                  value:
+                    code: APPLE_SUBJECT_MISMATCH
+                    message: Apple の確認がこのアカウントと一致しません。
                 invalidRequest:
                   summary: 入力値が不正
                   value:
@@ -334,7 +353,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
-          description: 削除の途中で失敗した。204 ではないので、クライアントは削除完了としない。再試行では削除ジョブを再開する。
+          description: 削除ジョブを受け付けられなかった。クライアントは完了としない。
           content:
             application/json:
               schema:
@@ -344,11 +363,6 @@ paths:
                   summary: Apple の取り消しに失敗した
                   value:
                     code: APPLE_REVOKE_FAILED
-                    message: アカウントを削除できませんでした。時間をおいて再度お試しください。
-                deleteIncomplete:
-                  summary: S3、レコード、または Cognito の削除が終わっていない
-                  value:
-                    code: ACCOUNT_DELETE_INCOMPLETE
                     message: アカウントを削除できませんでした。時間をおいて再度お試しください。
                 internal:
                   summary: サーバー内部エラー
@@ -369,15 +383,17 @@ paths:
         type: mock
         passthroughBehavior: when_no_templates
         requestTemplates:
-          application/json: '{"statusCode":204}'
-          application/x-www-form-urlencoded: '{"statusCode":204}'
+          application/json: '{"statusCode":202}'
+          application/x-www-form-urlencoded: '{"statusCode":202}'
         responses:
           default:
-            statusCode: '204'
+            statusCode: '202'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
+            responseTemplates:
+              application/json: '{"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"rcpt_01J8ZK9A1B","status":"pending"}'
     options:
       tags:
       - CORS
@@ -407,8 +423,122 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
+  /v1/account/deletion:
+    get:
+      tags:
+      - 認証・プロフィール
+      operationId: getAccountDeletion
+      summary: アカウント削除の状態取得
+      description: 'DELETE /v1/account が返した削除ジョブの状態を返す。
+
+        Cognito の削除前は JWT で照会できる。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。
+
+        `status` が `completed` のときだけ、クライアントは削除完了として扱う。
+
+        '
+      security:
+      - cognitoJwt: []
+      - {}
+      parameters:
+      - name: Deletion-Receipt
+        in: header
+        required: false
+        schema:
+          type: string
+          nullable: true
+        description: DELETE /v1/account が返した照会用の receipt。Cognito 削除後の確認に使う。値はログに出さない。
+      responses:
+        '200':
+          description: 削除ジョブの状態
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeletionJob'
+              example:
+                deletion_id: del_01J8ZK9A1B
+                deletion_receipt: rcpt_01J8ZK9A1B
+                status: completed
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 削除ジョブが見つからない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ACCOUNT_DELETION_NOT_FOUND
+                message: 削除の状態が見つかりません。
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      x-amazon-apigateway-integration:
+        type: mock
+        passthroughBehavior: when_no_templates
+        requestTemplates:
+          application/json: '{"statusCode":200}'
+          application/x-www-form-urlencoded: '{"statusCode":200}'
+        responses:
+          default:
+            statusCode: '200'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
+            responseTemplates:
+              application/json: '{"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"rcpt_01J8ZK9A1B","status":"completed"}'
+    options:
+      tags:
+      - CORS
+      summary: CORS プリフライト
+      security: []
+      responses:
+        '204':
+          description: CORS プリフライト応答
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+      x-amazon-apigateway-integration:
+        type: mock
+        passthroughBehavior: when_no_templates
+        requestTemplates:
+          application/json: '{"statusCode":204}'
+          application/x-www-form-urlencoded: '{"statusCode":204}'
+        responses:
+          default:
+            statusCode: '204'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''GET,OPTIONS'''
   /v1/me/data:
     delete:
       tags:
@@ -447,6 +577,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -460,7 +592,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"reset":true,"deleted_weight_logs":42,"deleted_walk_sessions":18,"travel_challenges_reset":true,"reset_at":"2026-12-28T17:00:00+09:00"}'
@@ -493,7 +625,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
   /v1/pair:
     get:
@@ -549,7 +681,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"pair_status":"paired","pair_id":"pair_01J8ZK5T2A","created_at":"2026-11-01T20:15:00+09:00","partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","area":"神奈川県","body_stage":7}}'
@@ -604,6 +736,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -617,7 +751,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"pair_status":"none"}'
@@ -650,7 +784,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,DELETE,OPTIONS'''
   /v1/pair/invite:
     post:
@@ -702,14 +836,22 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: 重複しない招待コードを発行できなかった
+          description: 重複しない招待コードを発行できなかった、またはアカウント削除の処理中
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: CONFLICT
-                message: すでに登録されているデータと競合しています。
+              examples:
+                conflict:
+                  summary: 重複しない招待コードを発行できなかった
+                  value:
+                    code: CONFLICT
+                    message: すでに登録されているデータと競合しています。
+                accountDeletionInProgress:
+                  summary: アカウント削除の処理中
+                  value:
+                    code: ACCOUNT_DELETION_IN_PROGRESS
+                    message: アカウントを削除しています。しばらくしてから再度お試しください。
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -733,7 +875,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"invite_code":"PF-7K2M9Q","pair_id":"pair_01J8ZK5T2A","expires_at":"2027-01-04T17:00:00+09:00"}'
@@ -766,7 +908,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''POST,OPTIONS'''
   /v1/pair/join:
     post:
@@ -874,6 +1016,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -887,7 +1031,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"pair_status":"paired","pair_id":"pair_01J8ZK5T2A","created_at":"2026-12-28T17:05:00+09:00","partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","area":"神奈川県","body_stage":7}}'
@@ -920,7 +1064,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''POST,OPTIONS'''
   /v1/home/summary:
     get:
@@ -1215,7 +1359,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '#set($period = $input.params(''period''))
@@ -1240,7 +1384,7 @@ paths:
             selectionPattern: '400'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"code":"INVALID_PERIOD","message":"period は week、month、start のいずれかを指定してください。"}'
@@ -1273,7 +1417,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/Period'
@@ -1382,7 +1526,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"period":"month","latest_weight_kg":77.3,"change_kg":-1.4,"target_weight_kg":58.0,"records":[{"recorded_date":"2026-12-27","weight_kg":77.3,"updated_at":"2026-12-27T07:10:00+09:00"},{"recorded_date":"2026-12-20","weight_kg":77.6,"updated_at":"2026-12-20T07:05:00+09:00"},{"recorded_date":"2026-12-13","weight_kg":78.1,"updated_at":"2026-12-13T07:02:00+09:00"},{"recorded_date":"2026-12-06","weight_kg":78.4,"updated_at":"2026-12-06T07:15:00+09:00"},{"recorded_date":"2026-11-29","weight_kg":78.7,"updated_at":"2026-11-29T07:08:00+09:00"}]}'
@@ -1391,7 +1535,7 @@ paths:
             selectionPattern: '400'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"code":"INVALID_PERIOD","message":"period は week、month、start のいずれかを指定してください。"}'
@@ -1460,6 +1604,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -1473,7 +1619,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"recorded_date":"2026-12-27","weight_kg":77.3,"updated_at":"2026-12-27T07:10:00+09:00"}'
@@ -1506,7 +1652,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/Period'
@@ -1562,6 +1708,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -1575,7 +1723,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -1606,7 +1754,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
       parameters:
       - name: recorded_date
@@ -1689,7 +1837,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"walks":[{"walk_id":"walk_01J8ZM1A2B","title":"皇居外苑〜丸の内","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:12:00+09:00","distance_m":2460,"duration_sec":1920,"spot_count":1,"thumbnail_url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"walk_id":"walk_01J8ZL9X8Y","title":"隅田川テラス夕暮れ散歩","started_at":"2026-12-15T16:30:00+09:00","ended_at":"2026-12-15T17:11:00+09:00","distance_m":3180,"duration_sec":2460,"spot_count":0,"thumbnail_url":null},{"walk_id":"walk_01J8ZK8W7V","title":"代々木公園おさんぽ","started_at":"2026-12-07T10:05:00+09:00","ended_at":"2026-12-07T10:29:00+09:00","distance_m":1820,"duration_sec":1440,"spot_count":0,"thumbnail_url":null}]}'
@@ -1784,6 +1932,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -1797,7 +1947,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
@@ -1830,7 +1980,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,OPTIONS'''
   /v1/walks/{walk_id}:
     get:
@@ -1910,7 +2060,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
@@ -1941,6 +2091,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/WalkNotFound'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -1954,7 +2106,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -1985,7 +2137,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,DELETE,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/WalkId'
@@ -2061,7 +2213,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]},{"spot_id":"spot_01J8ZL3E4F","name":"隅田川の桜並木","lat":35.7101,"lng":139.8015,"memo":"春にふたりでお花見したい場所。","created_by_user_id":"usr_01J8ZK4P7B","walk_id":"walk_01J8ZL9X8Y","created_at":"2026-12-15T16:52:00+09:00","media":[]}]}'
@@ -2119,6 +2271,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -2132,7 +2286,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
@@ -2165,7 +2319,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,OPTIONS'''
   /v1/spots/{spot_id}:
     patch:
@@ -2231,6 +2385,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/SpotNotFound'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -2244,7 +2400,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
@@ -2275,6 +2431,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/SpotNotFound'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -2288,7 +2446,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -2319,7 +2477,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''PATCH,DELETE,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/SpotId'
@@ -2333,7 +2491,7 @@ paths:
 
         iPhone は返ってきた upload_url へ method: PUT と headers を付けてファイルを直接アップロードし、s3_key を POST /v1/spots または PATCH /v1/spots/{spot_id} に渡す。
 
-        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。アカウント削除の開始後は、その利用者へ新しい URL を発行しない。
+        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。アカウント削除の開始後は、その利用者へ新しい URL を発行せず、409 `ACCOUNT_DELETION_IN_PROGRESS` を返す。
 
         '
       requestBody:
@@ -2399,6 +2557,8 @@ paths:
                 type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -2412,7 +2572,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"upload_url":"https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE","method":"PUT","headers":{"Content-Type":"image/jpeg"},"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg","expires_in_sec":900}'
@@ -2445,7 +2605,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''POST,OPTIONS'''
   /v1/travel-challenges:
     get:
@@ -2616,7 +2776,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"courses":[{"course_id":"kanto","course_name":"関東一周","status":"in_progress","displayed":true,"started_at":"2026-11-01T20:15:00+09:00","total_distance_km":520.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":18.4,"progress_rate":0.035,"current_position":{"lat":35.6586,"lng":139.7016}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":31.2,"progress_rate":0.06,"current_position":{"lat":35.6284,"lng":139.7387}},"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":true,"passed_by_partner":true},{"name":"横浜","distance_km":34.6,"passed_by_me":false,"passed_by_partner":false},{"name":"鎌倉","distance_km":56.0,"passed_by_me":false,"passed_by_partner":false},{"name":"箱根","distance_km":112.5,"passed_by_me":false,"passed_by_partner":false},{"name":"日光","distance_km":290.0,"passed_by_me":false,"passed_by_partner":false}]},{"course_id":"japan","course_name":"日本一周","status":"in_progress","displayed":false,"started_at":"2026-11-01T20:15:00+09:00","total_distance_km":7800.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":18.4,"progress_rate":0.002,"current_position":{"lat":35.6812,"lng":139.7671}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":31.2,"progress_rate":0.004,"current_position":{"lat":35.67,"lng":139.763}},"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":true,"passed_by_partner":true},{"name":"横浜","distance_km":34.6,"passed_by_me":false,"passed_by_partner":false}]},{"course_id":"world","course_name":"世界一周","status":"not_started","displayed":false,"started_at":null,"total_distance_km":40075.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":0.0,"progress_rate":0.0,"current_position":{"lat":35.6812,"lng":139.7671}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":0.0,"progress_rate":0.0,"current_position":{"lat":35.6812,"lng":139.7671}},"distance_diff_km":0.0,"next_checkpoint":{"name":"東京","remaining_km":0.0},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":false,"passed_by_partner":false}]}]}'
@@ -2649,7 +2809,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,OPTIONS'''
   /v1/travel-challenges/{course_id}/activate:
     put:
@@ -2752,6 +2912,8 @@ paths:
             Access-Control-Allow-Methods:
               schema:
                 type: string
+        '409':
+          $ref: '#/components/responses/AccountDeletionInProgress'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -2765,7 +2927,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"course_id":"japan","course_name":"日本一周","status":"in_progress","displayed":true,"started_at":"2026-11-01T20:15:00+09:00","total_distance_km":7800.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":18.4,"progress_rate":0.002,"current_position":{"lat":35.6812,"lng":139.7671}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":31.2,"progress_rate":0.004,"current_position":{"lat":35.67,"lng":139.763}},"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":true,"passed_by_partner":true},{"name":"横浜","distance_km":34.6,"passed_by_me":false,"passed_by_partner":false}]}'
@@ -2798,7 +2960,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''PUT,OPTIONS'''
       parameters:
       - name: course_id
@@ -2941,6 +3103,25 @@ components:
         Access-Control-Allow-Methods:
           schema:
             type: string
+    AccountDeletionInProgress:
+      description: アカウント削除の処理中なので、本人データの書き込みを受け付けない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: ACCOUNT_DELETION_IN_PROGRESS
+            message: アカウントを削除しています。しばらくしてから再度お試しください。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
     InternalServerError:
       description: サーバー内部エラー
       content:
@@ -2961,6 +3142,26 @@ components:
           schema:
             type: string
   schemas:
+    AccountDeletionJob:
+      type: object
+      required:
+      - deletion_id
+      - deletion_receipt
+      - status
+      properties:
+        deletion_id:
+          type: string
+          description: 削除ジョブ ID
+        deletion_receipt:
+          type: string
+          description: Cognito 削除後も状態を照会するための receipt。ログに出さない。
+        status:
+          type: string
+          enum:
+          - pending
+          - completed
+          - failed
+          description: pending は処理中、completed は削除完了、failed は再試行が必要
     Error:
       type: object
       required:

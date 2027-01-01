@@ -32,7 +32,7 @@ from mock_constants import (
 spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
 MAP_CORS_BY_HEADER = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer,Apple-Authorization-Code",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer,Apple-Authorization-Code,Deletion-Receipt",
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 }
 
