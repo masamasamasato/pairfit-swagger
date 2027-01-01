@@ -334,6 +334,10 @@ def main() -> int:
         ng("DELETE /v1/account: 取り消し再失敗で 500 を返し receipt を返さない記述がない")
     elif "形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする" not in get_description:
         ng("GET /v1/account/deletion: 形式不正と存在しない receipt を同じ 401 にする記述がない")
+    elif "開始前の `failed` なら、紐づけたキーで取り消しから再開する" not in delete_description:
+        ng("DELETE /v1/account: 開始前の failed ジョブへ新しいキーを紐づけて再開する記述がない")
+    elif "パートナーは削除のあとでも `GET /v1/spots` の `media[].url` で、残した写真・動画を閲覧できる" not in delete_description:
+        ng("DELETE /v1/account: 残したパートナー写真の閲覧方法がない")
     else:
         ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
     revoke_example = (
