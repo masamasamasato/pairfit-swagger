@@ -322,6 +322,56 @@ def main() -> int:
     else:
         ok("GET /v1/home/summary: week/month/start の example がある")
 
+    print("[5b] アカウント削除の receipt と Apple 取り消し失敗")
+    delete_description = spec["paths"]["/v1/account"]["delete"]["description"]
+    get_description = spec["paths"]["/v1/account/deletion"]["get"]["description"]
+    receipt_only_once = delete_description.count("`deletion_receipt` を返すのは 202 のときだけ")
+    if receipt_only_once != 1:
+        ng("DELETE /v1/account: receipt を返すのは 202 だけ、という記述が1箇所ではない")
+    elif "同じキーの再送は、新しいジョブを作らず、最初に受け付けたジョブと `deletion_receipt` を返す" in delete_description:
+        ng("DELETE /v1/account: 取り消し失敗前でも receipt を返す記述が残っている")
+    elif "再送で取り消しが再び失敗したら、また 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない" not in delete_description:
+        ng("DELETE /v1/account: 取り消し再失敗で 500 を返し receipt を返さない記述がない")
+    elif "形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする" not in get_description:
+        ng("GET /v1/account/deletion: 形式不正と存在しない receipt を同じ 401 にする記述がない")
+    elif "開始前の `failed` なら、紐づけたキーで取り消しから再開する" not in delete_description:
+        ng("DELETE /v1/account: 開始前の failed ジョブへ新しいキーを紐づけて再開する記述がない")
+    elif "パートナーは削除のあとでも `GET /v1/spots` の `media[].url` で、残した写真・動画を閲覧できる" not in delete_description:
+        ng("DELETE /v1/account: 残したパートナー写真の閲覧方法がない")
+    elif "位置の違うパートナーのスポットへは移さない" not in delete_description:
+        ng("DELETE /v1/account: 写真を同じ位置のスポットへだけ移す記述がない")
+    elif "削除対象のスポットをすべて除いたあと" not in delete_description:
+        ng("DELETE /v1/account: 複数の削除対象スポットを除いて写真を引き継ぐ記述がない")
+    elif "この判定と削除は、残す側の参照変更と原子的に同期する" not in delete_description:
+        ng("DELETE /v1/account: 残す側の参照変更と削除を原子的に同期する記述がない")
+    elif "パートナーの削除が始まっているとき、またはすでに終わっているときは、パートナー名義のスポットを作らない" not in delete_description:
+        ng("DELETE /v1/account: パートナーも削除中なら引き継ぎスポットを作らない記述がない")
+    elif "削除の完了後に引き継ぎスポットを残さない" not in delete_description:
+        ng("DELETE /v1/account: 双方の削除後に引き継ぎスポットを残さない記述がない")
+    elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
+        ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
+    elif "削除対象のキーは永続的に記録し" not in delete_description or "ObjectCreated" not in delete_description or "CloudFront キャッシュも無効化し直す" not in delete_description:
+        ng("DELETE /v1/account: 後着写真を状態に関係なく再消去し、CloudFront も無効化し直す記述がない")
+    elif "記録したキーが S3 に残っていないかを確認する" not in delete_description or "到着済みの `ObjectCreated` だけを待って `completed` にしない" not in delete_description:
+        ng("DELETE /v1/account: completed の前に S3 の残存を確認する記述がない")
+    elif "存在確認のあとにオブジェクトが残っていれば、消し直しと再無効化が終わるまで `completed` にしない" not in delete_description:
+        ng("DELETE /v1/account: 存在確認後に残った写真を消してから completed にする記述がない")
+    elif "最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない" not in delete_description:
+        ng("DELETE /v1/account: 期限前に受け付けた PUT の完了を待ってから存在確認する記述がない")
+    elif "存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない" not in delete_description:
+        ng("DELETE /v1/account: 進行中の PUT 待ちの終わりを書いて completed にしない記述がない")
+    elif "`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す" not in get_description:
+        ng("GET /v1/account/deletion: completed を PUT の待ちと S3 の残存確認後に返す記述がない")
+    else:
+        ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
+    revoke_example = (
+        spec["paths"]["/v1/account"]["delete"]["responses"]["500"]["content"]["application/json"]["examples"]["appleRevokeFailed"]["value"]
+    )
+    if "deletion_receipt" in revoke_example:
+        ng("DELETE /v1/account: APPLE_REVOKE_FAILED の example に receipt がある")
+    else:
+        ok("DELETE /v1/account: APPLE_REVOKE_FAILED の example に receipt がない")
+
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
 

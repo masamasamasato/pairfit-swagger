@@ -90,7 +90,10 @@ def run_checks():
                 continue
             case_number += 1
             code, _ = success_response(operation)
-            actual = check_response(spec, method, path, operation["responses"][code], code, LIST_AUTH_HEADERS)
+            request_headers = list(LIST_AUTH_HEADERS)
+            if operation.get("operationId") == "deleteAccount":
+                request_headers.append("Deletion-Request-Key: req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e")
+            actual = check_response(spec, method, path, operation["responses"][code], code, request_headers)
 
             integration = aws_spec["paths"][template][method]["x-amazon-apigateway-integration"]["responses"]["default"]
             assert integration["statusCode"] == code
@@ -109,7 +112,7 @@ def run_checks():
                 if error_code != code:
                     check_response(
                         spec, method, path, error_response, error_code,
-                        LIST_AUTH_HEADERS + [f"Prefer: code={error_code}"],
+                        request_headers + [f"Prefer: code={error_code}"],
                     )
             for error_status, error_response in operation["responses"].items():
                 if not error_status.startswith(("4", "5")):
@@ -118,7 +121,7 @@ def run_checks():
                 for example_name, example in (content.get("examples") or {}).items():
                     status, body = request(
                         method, path,
-                        LIST_AUTH_HEADERS + [f"Prefer: code={error_status}, example={example_name}"],
+                        request_headers + [f"Prefer: code={error_status}, example={example_name}"],
                     )
                     case_name = f"ケース{case_number}：{method.upper()} {template} で {error_status} の {example_name} を指定するとき"
                     assert status == int(error_status), f"{case_name}、ステータス {status}、期待値 {error_status}"
@@ -131,11 +134,159 @@ def run_checks():
 
             if operation.get("security", spec.get("security", [])):
                 no_auth_status, no_auth_body = request(method, path, [])
-                assert no_auth_status == HTTP_UNAUTHORIZED, f"{method} {path}: 認証なしで {no_auth_status} が返りました"
-                unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
-                assert json.loads(no_auth_body) == unauthorized
+                if operation.get("operationId") == "deleteAccount":
+                    assert no_auth_status == 400, f"{method} {path}: 再試行キーなしで {no_auth_status} が返りました"
+                    assert json.loads(no_auth_body) == {
+                        "code": "INVALID_REQUEST",
+                        "message": "入力内容を確認してください。",
+                    }
+                else:
+                    assert no_auth_status == HTTP_UNAUTHORIZED, f"{method} {path}: 認証なしで {no_auth_status} が返りました"
+                    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+                    assert json.loads(no_auth_body) == unauthorized
             print(f"ケース{case_number}：{method.upper()} {template} のとき、OpenAPIと一致するレスポンスであることを確認する")
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
+
+    receipt_status, receipt_body = request(
+        "GET", "/v1/account/deletion", ["Deletion-Receipt: rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9"]
+    )
+    deletion_example = spec["paths"]["/v1/account/deletion"]["get"]["responses"]["200"]["content"]["application/json"]["example"]
+    assert receipt_status == HTTP_OK, f"GET /v1/account/deletion: receipt だけで {receipt_status} が返りました"
+    assert json.loads(receipt_body) == deletion_example, f"GET /v1/account/deletion: receipt だけの JSON が example と異なります: {receipt_body}"
+    assert "deletion_receipt" not in json.loads(receipt_body)
+    print(f"ケース{case_number}：GET /v1/account/deletion を receipt だけで呼ぶとき、状態を返すことを確認する")
+    case_number += 1
+
+    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+    unknown_receipt = "rcpt_" + ("a" * 32)
+    for label, receipt in (
+        ("形式不正", "x"),
+        ("形式不正の長すぎ", "a" * 129),
+        ("形式不正の記号", "rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9!"),
+        ("存在しない", unknown_receipt),
+    ):
+        bad_status, bad_body = request("GET", "/v1/account/deletion", [f"Deletion-Receipt: {receipt}"])
+        assert bad_status == HTTP_UNAUTHORIZED, f"GET /v1/account/deletion: {label} receipt で {bad_status} が返りました"
+        assert json.loads(bad_body) == unauthorized, f"GET /v1/account/deletion: {label} receipt の JSON が 401 と異なります: {bad_body}"
+        print(f"ケース{case_number}：GET /v1/account/deletion を{label}の receipt で呼ぶとき、401 を返すことを確認する")
+        case_number += 1
+
+    jwt_and_bad_status, jwt_and_bad_body = request(
+        "GET",
+        "/v1/account/deletion",
+        LIST_AUTH_HEADERS + ["Deletion-Receipt: x"],
+    )
+    assert jwt_and_bad_status == HTTP_UNAUTHORIZED, (
+        f"GET /v1/account/deletion: JWT と形式不正 receipt で {jwt_and_bad_status} が返りました"
+    )
+    assert json.loads(jwt_and_bad_body) == unauthorized
+    print(f"ケース{case_number}：GET /v1/account/deletion を JWT と形式不正の receipt で呼ぶとき、401 を返すことを確認する")
+    case_number += 1
+
+    retry_status, retry_body = request(
+        "DELETE", "/v1/account", ["Deletion-Request-Key: req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"]
+    )
+    delete_example = spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]
+    assert retry_status == 202, f"DELETE /v1/account: 再試行キーだけで {retry_status} が返りました"
+    assert json.loads(retry_body) == delete_example, f"DELETE /v1/account: 再試行キーだけの JSON が example と異なります: {retry_body}"
+    print(f"ケース{case_number}：DELETE /v1/account を再試行キーだけで呼ぶとき、削除ジョブを返すことを確認する")
+    case_number += 1
+
+    unknown_key_status, unknown_key_body = request(
+        "DELETE", "/v1/account", ["Deletion-Request-Key: req_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+    )
+    assert unknown_key_status == HTTP_UNAUTHORIZED, (
+        f"DELETE /v1/account: 未登録の再試行キーだけで {unknown_key_status} が返りました"
+    )
+    assert json.loads(unknown_key_body) == unauthorized
+    print(f"ケース{case_number}：DELETE /v1/account を未登録の再試行キーだけで呼ぶとき、401 を返すことを確認する")
+    case_number += 1
+
+    fresh_key = "req_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    fresh_status, fresh_body = request(
+        "DELETE",
+        "/v1/account",
+        LIST_AUTH_HEADERS + [f"Deletion-Request-Key: {fresh_key}"],
+    )
+    assert fresh_status == 202, f"DELETE /v1/account: 初回の乱数キーで {fresh_status} が返りました"
+    assert json.loads(fresh_body) == delete_example, f"DELETE /v1/account: 初回の乱数キーの JSON が example と異なります: {fresh_body}"
+    print(f"ケース{case_number}：DELETE /v1/account を JWT と未使用の再試行キーで呼ぶとき、削除ジョブを返すことを確認する")
+    case_number += 1
+
+    fresh_retry_status, fresh_retry_body = request(
+        "DELETE", "/v1/account", [f"Deletion-Request-Key: {fresh_key}"]
+    )
+    assert fresh_retry_status == 202, f"DELETE /v1/account: 受け付けた乱数キーだけで {fresh_retry_status} が返りました"
+    assert json.loads(fresh_retry_body) == delete_example
+    print(f"ケース{case_number}：DELETE /v1/account を受け付けた乱数キーだけで再送するとき、削除ジョブを返すことを確認する")
+    case_number += 1
+
+    for rejected_status in ("400", "401"):
+        rejected_key = "req_c" + rejected_status + ("d" * 30)
+        rejected_status_code, _ = request(
+            "DELETE",
+            "/v1/account",
+            LIST_AUTH_HEADERS + [
+                f"Deletion-Request-Key: {rejected_key}",
+                f"Prefer: code={rejected_status}",
+            ],
+        )
+        assert rejected_status_code == int(rejected_status), (
+            f"DELETE /v1/account: Prefer {rejected_status} で {rejected_status_code} が返りました"
+        )
+        retry_rejected_status, retry_rejected_body = request(
+            "DELETE", "/v1/account", [f"Deletion-Request-Key: {rejected_key}"]
+        )
+        assert retry_rejected_status == HTTP_UNAUTHORIZED, (
+            f"DELETE /v1/account: {rejected_status} で拒否したキーの再送が {retry_rejected_status} になりました"
+        )
+        assert json.loads(retry_rejected_body) == unauthorized
+        print(f"ケース{case_number}：DELETE /v1/account を {rejected_status} で拒否した未登録キーだけで再送するとき、401 を返すことを確認する")
+        case_number += 1
+
+    missing_key_status, missing_key_body = request("DELETE", "/v1/account", LIST_AUTH_HEADERS)
+    assert missing_key_status == 400, f"DELETE /v1/account: 再試行キーなしで {missing_key_status} が返りました"
+    assert json.loads(missing_key_body) == {
+        "code": "INVALID_REQUEST",
+        "message": "入力内容を確認してください。",
+    }, f"DELETE /v1/account: 再試行キーなしの JSON が異なります: {missing_key_body}"
+    print(f"ケース{case_number}：DELETE /v1/account を再試行キーなしで呼ぶとき、400 を返すことを確認する")
+    case_number += 1
+
+    invalid_request = {
+        "code": "INVALID_REQUEST",
+        "message": "入力内容を確認してください。",
+    }
+    for invalid_key in ("x", "a" * 129, "req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9!"):
+        invalid_status, invalid_body = request(
+            "DELETE",
+            "/v1/account",
+            LIST_AUTH_HEADERS + [f"Deletion-Request-Key: {invalid_key}"],
+        )
+        assert invalid_status == 400, f"DELETE /v1/account: 不正な再試行キーで {invalid_status} が返りました"
+        assert json.loads(invalid_body) == invalid_request, (
+            f"DELETE /v1/account: 不正な再試行キーの JSON が異なります: {invalid_body}"
+        )
+        print(f"ケース{case_number}：DELETE /v1/account を不正な再試行キーで呼ぶとき、400 を返すことを確認する")
+        case_number += 1
+
+    unauth_invalid_status, unauth_invalid_body = request(
+        "DELETE", "/v1/account", ["Deletion-Request-Key: x"]
+    )
+    assert unauth_invalid_status == 400, (
+        f"DELETE /v1/account: 認証なしの形式不正キーで {unauth_invalid_status} が返りました"
+    )
+    assert json.loads(unauth_invalid_body) == invalid_request
+    print(f"ケース{case_number}：DELETE /v1/account を認証なしの形式不正キーで呼ぶとき、400 を返すことを確認する")
+    case_number += 1
+
+    unauth_missing_status, unauth_missing_body = request("DELETE", "/v1/account", [])
+    assert unauth_missing_status == 400, (
+        f"DELETE /v1/account: 認証なしでキー欠落のとき {unauth_missing_status} が返りました"
+    )
+    assert json.loads(unauth_missing_body) == invalid_request
+    print(f"ケース{case_number}：DELETE /v1/account を認証なしでキー欠落のとき、400 を返すことを確認する")
+    case_number += 1
 
     home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
     me_stage = spec["paths"]["/v1/me"]["get"]["responses"]["200"]["content"]["application/json"]["example"]["body_stage"]

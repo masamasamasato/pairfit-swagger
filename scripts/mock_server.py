@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -32,7 +33,7 @@ from mock_constants import (
 spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
 MAP_CORS_BY_HEADER = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,Prefer,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key",
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 }
 
@@ -63,6 +64,35 @@ UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["appli
 
 
 VALID_PERIODS = {"week", "month", "start"}
+DELETION_SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+INVALID_REQUEST = {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"}
+KNOWN_DELETION_RECEIPT = (
+    spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]["deletion_receipt"]
+)
+KNOWN_DELETION_REQUEST_KEY = "req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"
+ACCEPTED_DELETION_REQUEST_KEYS = {KNOWN_DELETION_REQUEST_KEY}
+ACCEPTED_DELETION_REQUEST_KEYS_LOCK = threading.Lock()
+
+
+def deletion_secret_is_valid(value: str) -> bool:
+    return bool(DELETION_SECRET_PATTERN.fullmatch(value))
+
+
+def request_is_authorized(operation: dict, headers) -> bool:
+    list_security = operation.get("security", spec.get("security", []))
+    if not list_security:
+        return True
+    operation_id = operation.get("operationId")
+    if operation_id == "getAccountDeletion" and "Deletion-Receipt" in headers:
+        receipt = (headers.get("Deletion-Receipt") or "").strip()
+        return deletion_secret_is_valid(receipt) and receipt == KNOWN_DELETION_RECEIPT
+    if "Authorization" in headers:
+        return True
+    if operation_id == "deleteAccount":
+        request_key = (headers.get("Deletion-Request-Key") or "").strip()
+        with ACCEPTED_DELETION_REQUEST_KEYS_LOCK:
+            return deletion_secret_is_valid(request_key) and request_key in ACCEPTED_DELETION_REQUEST_KEYS
+    return False
 
 
 def operation_uses_period(operation: dict) -> bool:
@@ -116,6 +146,8 @@ class MockHandler(BaseHTTPRequestHandler):
         if status != HTTP_NO_CONTENT:
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
+        if getattr(self, "cache_control", None):
+            self.send_header("Cache-Control", self.cache_control)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -135,8 +167,13 @@ class MockHandler(BaseHTTPRequestHandler):
         if operation is None:
             return self.send_json(HTTP_NOT_FOUND, {"code": "NOT_FOUND", "message": "該当するAPIが見つかりません。"})
 
-        list_security = operation.get("security", spec.get("security", []))
-        if list_security and "Authorization" not in self.headers:
+        self.cache_control = "no-store" if operation.get("operationId") == "getAccountDeletion" else None
+        if operation.get("operationId") == "deleteAccount":
+            request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
+            if not deletion_secret_is_valid(request_key):
+                return self.send_json(HTTP_BAD_REQUEST, INVALID_REQUEST)
+
+        if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
 
         prefer = self.headers.get("Prefer", "")
@@ -146,6 +183,7 @@ class MockHandler(BaseHTTPRequestHandler):
             if period_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, period_error)
             code, example = success_response(operation)
+            self.remember_accepted_deletion_key(operation, int(code), example)
             return self.send_json(int(code), period_example(operation, self.path, example))
 
         code = match.group(1)
@@ -157,7 +195,9 @@ class MockHandler(BaseHTTPRequestHandler):
             )
         example_match = re.search(r"(?:^|,)\s*example\s*=\s*([^,\s]*)", prefer)
         if not example_match:
-            return self.send_json(int(code), response_example(response))
+            example = response_example(response)
+            self.remember_accepted_deletion_key(operation, int(code), example)
+            return self.send_json(int(code), example)
         example_name = example_match.group(1)
         content = (resolve_response(response).get("content") or {}).get("application/json") or {}
         map_examples = content.get("examples") or {}
@@ -166,7 +206,23 @@ class MockHandler(BaseHTTPRequestHandler):
                 HTTP_BAD_REQUEST,
                 {"code": "INVALID_REQUEST", "message": f"このAPIの {code} には {example_name} の例が定義されていません。"},
             )
-        return self.send_json(int(code), map_examples[example_name]["value"])
+        example = map_examples[example_name]["value"]
+        self.remember_accepted_deletion_key(operation, int(code), example)
+        return self.send_json(int(code), example)
+
+    def remember_accepted_deletion_key(self, operation, status: int, body):
+        if operation.get("operationId") != "deleteAccount" or "Authorization" not in self.headers:
+            return
+        keeps_job = status == 202 or (
+            status == 500 and isinstance(body, dict) and body.get("code") == "APPLE_REVOKE_FAILED"
+        )
+        if not keeps_job:
+            return
+        request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
+        if not deletion_secret_is_valid(request_key):
+            return
+        with ACCEPTED_DELETION_REQUEST_KEYS_LOCK:
+            ACCEPTED_DELETION_REQUEST_KEYS.add(request_key)
 
     do_GET = handle_api
     do_POST = handle_api
