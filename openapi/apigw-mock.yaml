@@ -263,9 +263,9 @@ paths:
       summary: アカウント削除
       description: 'データ管理の「アカウントを削除」に使う。削除は非同期で進める。
 
-        クライアントは削除を始める前に秘密の `Deletion-Request-Key` を作り、端末に保存する。キーは暗号学的に安全な乱数で作り、32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` だけにする。DELETE にはこのヘッダーを付ける。欠落、空、長さや文字種が制約に合わないキーは 400 `INVALID_REQUEST` を返す。初回は JWT で利用者に紐づけてジョブを作る。利用者ごとに削除ジョブは同時に1つだけにし、ジョブの作成は利用者単位で原子的に一意にする。同じキーの再送は、新しいジョブを作らず、最初に受け付けたジョブと `deletion_receipt` を返す。同じ利用者へ JWT と別のキーで DELETE が来て、既存ジョブがあるときは、新しいジョブを作らない。新しいキーを既存ジョブへ紐づけ、既存の `deletion_id` と `deletion_receipt` を 202 で返す。紐づけたキーは、以後の再取得と再開に使える。キー単独の DELETE は、既存ジョブの再取得と再開に限る。未登録のキー、または JWT の利用者とキーの所有者が一致しない要求は 401 を返す。202 を受け取れなくても、同じキーで再送すれば receipt を取り戻せる。Cognito を消したあとは JWT が使えないので、再送には `Deletion-Request-Key` だけを使う。`deletion_receipt` も同じ強度で作り、推測できない値にする。
+        クライアントは削除を始める前に秘密の `Deletion-Request-Key` を作り、端末に保存する。キーは暗号学的に安全な乱数で作り、32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` だけにする。DELETE にはこのヘッダーを付ける。欠落、空、長さや文字種が制約に合わないキーは 400 `INVALID_REQUEST` を返す。初回は JWT で利用者に紐づけてジョブを作る。利用者ごとに削除ジョブは同時に1つだけにし、ジョブの作成は利用者単位で原子的に一意にする。同じキーの再送は、新しいジョブを作らない。すでに 202 を返したジョブなら、同じ `deletion_id` と `deletion_receipt` を 202 で返す。同じ利用者へ JWT と別のキーで DELETE が来て、すでに 202 を返したジョブがあるときは、新しいジョブを作らない。新しいキーを既存ジョブへ紐づけ、既存の `deletion_id` と `deletion_receipt` を 202 で返す。紐づけたキーは、以後の再取得と再開に使える。キー単独の DELETE は、既存ジョブの再取得と再開に限る。未登録のキー、または JWT の利用者とキーの所有者が一致しない要求は 401 を返す。202 を受け取れなくても、取り消しが済んでいれば同じキーで再送して receipt を取り戻せる。Cognito を消したあとは JWT が使えないので、再送には `Deletion-Request-Key` だけを使う。`deletion_receipt` も同じ強度で作り、推測できない値にする。
 
-        受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。JWT での照会は、その利用者の唯一のジョブを返す。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。状態の応答に receipt は含めない。
+        `deletion_receipt` を返すのは 202 のときだけ。202 以外の応答に receipt は含めない。受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。JWT での照会は、その利用者の唯一のジョブを返す。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。状態の応答に receipt は含めない。
 
         本人のプロフィール、体重記録、散歩、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
 
@@ -283,7 +283,7 @@ paths:
 
         再試行では、保持済みトークンまたは取り消し完了を先に確認する。どちらかがあれば code は不要。どちらもなく、Sign in with Apple を使っていてヘッダーもないときだけ 400 `APPLE_AUTHORIZATION_CODE_REQUIRED` を返す。Sign in with Apple を使っていなければ、ヘッダーがなくても削除を続ける。
 
-        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed` にする。この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しを再開する。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。招待コードの無効化と書き込み拒否は、この削除開始から行う。
+        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed` にする。この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しからやり直す。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。再送で取り消しが再び失敗したら、また 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。招待コードの無効化と書き込み拒否は、この削除開始から行う。
 
         202 のあと、S3 の最終消去、CloudFront のキャッシュ無効化、レコード削除、Cognito の削除が途中で止まったときは、ジョブの `status` を `failed` にする。この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、止まった処理から再開する。再開したら `status` を `pending` に戻す。新しいジョブは作らない。
 
@@ -309,7 +309,7 @@ paths:
         description: クライアントが削除前に作る秘密の再試行キー。暗号学的に安全な乱数で作り、32文字以上128文字以下にする。同じキーの再送は同じ削除ジョブを返す。同じ利用者の別キーは、既存ジョブへ紐づけて同じジョブを返す。値はログに出さない。
       responses:
         '202':
-          description: 削除ジョブを受け付けた。同じ利用者の既存ジョブがあるときは、そのジョブを返す。完了は GET /v1/account/deletion で確認する。
+          description: 削除ジョブを受け付けた。deletion_receipt を返すのはこの 202 だけ。同じ利用者の既存ジョブがあるときは、そのジョブを返す。完了は GET /v1/account/deletion で確認する。
           content:
             application/json:
               schema:
@@ -368,7 +368,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
-          description: 削除の受付前に Apple の取り消しが失敗した、またはサーバー内部で失敗した。クライアントは完了としない。取り消し失敗のときは削除ジョブと交換済みトークンを保持し、status を failed にする。削除は始めず、同じ Deletion-Request-Key で再開する。
+          description: 削除の受付前に Apple の取り消しが失敗した、またはサーバー内部で失敗した。クライアントは完了としない。取り消し失敗のときは削除ジョブと交換済みトークンを保持し、status を failed にする。receipt は返さない。削除は始めず、同じ Deletion-Request-Key で取り消しからやり直す。再び失敗したらまた 500 を返す。
           content:
             application/json:
               schema:
@@ -448,7 +448,7 @@ paths:
       summary: アカウント削除の状態取得
       description: 'DELETE /v1/account が返した削除ジョブの状態を返す。
 
-        Cognito の削除前は JWT で照会できる。JWT での照会は、その利用者の唯一の削除ジョブを返す。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
+        Cognito の削除前は JWT で照会できる。JWT での照会は、その利用者の唯一の削除ジョブを返す。ジョブがなければ 404 を返す。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。`Deletion-Receipt` があるときは receipt だけで判定し、JWT では補わない。形式が 32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` に合わない receipt と、どのジョブにも一致しない receipt は、JWT も receipt もないときと同じ 401 を返す。形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする。receipt 照会では 404 を返さない。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
 
         `status` が `completed` のときだけ、クライアントは削除完了として扱う。`failed` は再試行が必要。削除開始前の `failed` では書き込み拒否を始めない。202 のあと中断した `failed` では、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、削除開始前の `failed` を返す。この照会は Cognito 削除前なので JWT で行う。
 
@@ -464,7 +464,7 @@ paths:
           minLength: 32
           maxLength: 128
           pattern: ^[A-Za-z0-9_-]+$
-        description: DELETE /v1/account が返した照会用の receipt。暗号学的に安全な乱数で作り、32文字以上128文字以下にする。Cognito 削除後の確認に使う。JWT がないときは必須。値はログに出さない。
+        description: DELETE /v1/account が 202 で返した照会用の receipt。暗号学的に安全な乱数で作り、32文字以上128文字以下にする。Cognito 削除後の確認に使う。このヘッダーがあるときは receipt だけで判定する。形式不正と存在しない receipt は、JWT も receipt もないときと同じ 401 を返す。値はログに出さない。
       responses:
         '200':
           description: 削除ジョブの状態。receipt は返さない。
@@ -493,7 +493,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: 削除ジョブが見つからない
+          description: JWT で照会したとき、削除ジョブが見つからない。Deletion-Receipt での照会では使わない
           content:
             application/json:
               schema:

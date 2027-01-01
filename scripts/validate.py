@@ -322,6 +322,28 @@ def main() -> int:
     else:
         ok("GET /v1/home/summary: week/month/start の example がある")
 
+    print("[5b] アカウント削除の receipt と Apple 取り消し失敗")
+    delete_description = spec["paths"]["/v1/account"]["delete"]["description"]
+    get_description = spec["paths"]["/v1/account/deletion"]["get"]["description"]
+    receipt_only_once = delete_description.count("`deletion_receipt` を返すのは 202 のときだけ")
+    if receipt_only_once != 1:
+        ng("DELETE /v1/account: receipt を返すのは 202 だけ、という記述が1箇所ではない")
+    elif "同じキーの再送は、新しいジョブを作らず、最初に受け付けたジョブと `deletion_receipt` を返す" in delete_description:
+        ng("DELETE /v1/account: 取り消し失敗前でも receipt を返す記述が残っている")
+    elif "再送で取り消しが再び失敗したら、また 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない" not in delete_description:
+        ng("DELETE /v1/account: 取り消し再失敗で 500 を返し receipt を返さない記述がない")
+    elif "形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする" not in get_description:
+        ng("GET /v1/account/deletion: 形式不正と存在しない receipt を同じ 401 にする記述がない")
+    else:
+        ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
+    revoke_example = (
+        spec["paths"]["/v1/account"]["delete"]["responses"]["500"]["content"]["application/json"]["examples"]["appleRevokeFailed"]["value"]
+    )
+    if "deletion_receipt" in revoke_example:
+        ng("DELETE /v1/account: APPLE_REVOKE_FAILED の example に receipt がある")
+    else:
+        ok("DELETE /v1/account: APPLE_REVOKE_FAILED の example に receipt がない")
+
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
 

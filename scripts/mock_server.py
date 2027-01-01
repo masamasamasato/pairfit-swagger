@@ -65,6 +65,9 @@ UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["appli
 VALID_PERIODS = {"week", "month", "start"}
 DELETION_SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 INVALID_REQUEST = {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"}
+KNOWN_DELETION_RECEIPT = (
+    spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]["deletion_receipt"]
+)
 
 
 def deletion_secret_is_valid(value: str) -> bool:
@@ -75,11 +78,12 @@ def request_is_authorized(operation: dict, headers) -> bool:
     list_security = operation.get("security", spec.get("security", []))
     if not list_security:
         return True
+    operation_id = operation.get("operationId")
+    if operation_id == "getAccountDeletion" and "Deletion-Receipt" in headers:
+        receipt = (headers.get("Deletion-Receipt") or "").strip()
+        return deletion_secret_is_valid(receipt) and receipt == KNOWN_DELETION_RECEIPT
     if "Authorization" in headers:
         return True
-    operation_id = operation.get("operationId")
-    if operation_id == "getAccountDeletion":
-        return bool((headers.get("Deletion-Receipt") or "").strip())
     if operation_id == "deleteAccount":
         return bool((headers.get("Deletion-Request-Key") or "").strip())
     return False

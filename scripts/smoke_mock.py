@@ -150,6 +150,32 @@ def run_checks():
     print(f"ケース{case_number}：GET /v1/account/deletion を receipt だけで呼ぶとき、状態を返すことを確認する")
     case_number += 1
 
+    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+    unknown_receipt = "rcpt_" + ("a" * 32)
+    for label, receipt in (
+        ("形式不正", "x"),
+        ("形式不正の長すぎ", "a" * 129),
+        ("形式不正の記号", "rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9!"),
+        ("存在しない", unknown_receipt),
+    ):
+        bad_status, bad_body = request("GET", "/v1/account/deletion", [f"Deletion-Receipt: {receipt}"])
+        assert bad_status == HTTP_UNAUTHORIZED, f"GET /v1/account/deletion: {label} receipt で {bad_status} が返りました"
+        assert json.loads(bad_body) == unauthorized, f"GET /v1/account/deletion: {label} receipt の JSON が 401 と異なります: {bad_body}"
+        print(f"ケース{case_number}：GET /v1/account/deletion を{label}の receipt で呼ぶとき、401 を返すことを確認する")
+        case_number += 1
+
+    jwt_and_bad_status, jwt_and_bad_body = request(
+        "GET",
+        "/v1/account/deletion",
+        LIST_AUTH_HEADERS + ["Deletion-Receipt: x"],
+    )
+    assert jwt_and_bad_status == HTTP_UNAUTHORIZED, (
+        f"GET /v1/account/deletion: JWT と形式不正 receipt で {jwt_and_bad_status} が返りました"
+    )
+    assert json.loads(jwt_and_bad_body) == unauthorized
+    print(f"ケース{case_number}：GET /v1/account/deletion を JWT と形式不正の receipt で呼ぶとき、401 を返すことを確認する")
+    case_number += 1
+
     retry_status, retry_body = request(
         "DELETE", "/v1/account", ["Deletion-Request-Key: req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"]
     )
