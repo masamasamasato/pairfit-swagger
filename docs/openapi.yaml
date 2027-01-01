@@ -830,9 +830,9 @@ paths:
 
         `recorded_date` は日本時間の暦日である。日本時間の今日より後の日付と、定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は 400 を返す。
 
-        先週の勝敗は、次のどちらか早いほうで確定して保存する。ペアのふたりとも、日本時間のその月曜の日付の距離を 1 回でも送った時点。どちらかが送らなくても、月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）で最終確定する。バッチは使わない。12:00 を過ぎてから最初にホーム集計を取得したときに、まだ保存していなければ確定して保存する。月曜の日付の距離は、その日付の歩行距離の登録、またはその日付の散歩の登録とする。週と確定の判定は日本時間（Asia/Tokyo）で行う。
+        先週の勝敗は、次のどちらか早いほうで確定して保存する。ペアのふたりとも、日本時間のその月曜の日付の距離を 1 回でも送った時点。月曜に歩かず、その月曜の日付の距離が送られない人がいるペアは、月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）に確定する。バッチは使わない。12:00 を過ぎてから最初にホーム集計を取得したときに、まだ保存していなければ確定して保存する。月曜の日付の距離は、その日付の歩行距離の登録、またはその日付の散歩の登録とする。週と確定の判定は日本時間（Asia/Tokyo）で行う。
 
-        ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の新規登録も上書きも受け付けない。月曜 12:00 を過ぎたあとは、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付を再送しない。受信時刻は保存しない。先週の距離は、確定までに受け付けた値だけで決まる。
+        ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の新規登録も上書きも受け付けない。同じ日付の散歩の登録も受け付けない。オフラインで記録し、確定のあとで送る散歩も受け付けない。月曜 12:00 を過ぎたあとは、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付の歩行距離も、その散歩も再送しない。受信時刻は保存しない。先週の距離は、確定までに受け付けた値だけで決まる。
 
         ヘルスケアの距離は、iPhone と Apple Watch の重複を除いた合計を使う。
 
@@ -1091,6 +1091,8 @@ paths:
 
         散歩中に登録したスポットは spot_ids で紐づける。
 
+        `started_at` の日本時間の日付が属する週の勝敗が確定したあとは、その散歩を登録しない。オフラインで記録し、確定のあとで送る散歩も登録しない。月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとは、ホーム集計をまだ取得していなくても登録しない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その散歩を再送しない。
+
         '
       requestBody:
         required: true
@@ -1162,7 +1164,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          $ref: '#/components/responses/AccountDeletionInProgress'
+          $ref: '#/components/responses/WalkWriteConflict'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /v1/walks/{walk_id}:
@@ -1863,6 +1865,23 @@ components:
                 message: アカウントを削除しています。しばらくしてから再度お試しください。
             weeklyResultClosed:
               summary: 先週の勝敗が確定したあとで前週の日付を受け付けない
+              value:
+                code: WEEKLY_RESULT_CLOSED
+                message: 先週の距離は確定のあとでは登録も上書きもできません。
+    WalkWriteConflict:
+      description: アカウント削除の処理中か、先週の勝敗が確定したあとで前週の散歩を受け付けない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            deletionInProgress:
+              summary: アカウント削除の処理中
+              value:
+                code: ACCOUNT_DELETION_IN_PROGRESS
+                message: アカウントを削除しています。しばらくしてから再度お試しください。
+            weeklyResultClosed:
+              summary: 先週の勝敗が確定したあとで前週の散歩を受け付けない
               value:
                 code: WEEKLY_RESULT_CLOSED
                 message: 先週の距離は確定のあとでは登録も上書きもできません。

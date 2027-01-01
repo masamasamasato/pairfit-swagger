@@ -121,7 +121,7 @@ npx cdk bootstrap
 npx cdk deploy --require-approval never
 ```
 
-モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。ホーム集計だけは `period=week|month|start` に応じて、同じ体型ステージの期間別 example を返す。歩行距離の記録日が日本時間の範囲外なら 400 を返す。`source` が `healthkit` 以外なら 400 を返す。月曜 12:00 を過ぎて前週の日付なら 409 `WEEKLY_RESULT_CLOSED` を返す。ペア双方の月曜の距離による早期確定は、モックでは状態を持たない。
+モック API は、どのリクエストにも仕様書の成功時 `example` をそのまま返す（JWT は検証しない）。ホーム集計だけは `period=week|month|start` に応じて、同じ体型ステージの期間別 example を返す。歩行距離の記録日が日本時間の範囲外なら 400 を返す。`source` が `healthkit` 以外なら 400 を返す。月曜 12:00 を過ぎて前週の日付の歩行距離、または前週の散歩なら 409 `WEEKLY_RESULT_CLOSED` を返す。ペア双方の月曜の距離による早期確定は、モックでは状態を持たない。
 
 ## 仕様を変更するとき
 

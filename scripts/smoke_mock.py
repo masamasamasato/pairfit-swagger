@@ -417,6 +417,35 @@ def run_checks():
     print(f"ケース{case_number}：PUT {manual_path} で source が manual のとき、400 を返すことを確認する")
     case_number += 1
 
+    closed_walk_response = resolve(spec, spec["paths"]["/v1/walks"]["post"]["responses"]["409"])
+    closed_walk = closed_walk_response["content"]["application/json"]["examples"]["weeklyResultClosed"]["value"]
+    walk_body = json.dumps({"started_at": f"{previous_sunday.isoformat()}T09:00:00+09:00"})
+    with tempfile.TemporaryDirectory() as temp_dir:
+        body_file = Path(temp_dir) / "walk.json"
+        completed = subprocess.run(
+            [
+                "curl", "--silent", "--show-error", "--noproxy", "*",
+                "--max-time", str(CURL_TIMEOUT_SECONDS),
+                "--output", str(body_file),
+                "--write-out", "%{http_code}",
+                "--header", "Authorization: Bearer mock-token",
+                "--header", "Content-Type: application/json",
+                "--data", walk_body,
+                BASE_URL + "/v1/walks",
+            ],
+            check=True, capture_output=True, text=True,
+        )
+        status = int(completed.stdout)
+        body = body_file.read_text(encoding="utf-8")
+    if mock_server.weekly_result_closed(previous_sunday, mock_server.japan_now()):
+        assert status == 409, f"POST /v1/walks: ステータス {status}、期待値 409、本文 {body}"
+        assert json.loads(body) == closed_walk, f"POST /v1/walks: JSONが WEEKLY_RESULT_CLOSED の example と異なります: {body}"
+        print(f"ケース{case_number}：POST /v1/walks で前週の散歩をあとから送るとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
+    else:
+        assert status == 201, f"POST /v1/walks: ステータス {status}、期待値 201、本文 {body}"
+        print(f"ケース{case_number}：POST /v1/walks で前週の散歩を送るとき、最終確定の前なら 201 を返すことを確認する")
+    case_number += 1
+
 
 def is_listening() -> bool:
     try:

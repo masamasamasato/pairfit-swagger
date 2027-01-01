@@ -181,6 +181,37 @@ def closed_walking_week_error(operation: dict, request_path: str):
     }
 
 
+def closed_walk_error(operation: dict, raw_body: bytes):
+    """最終確定のあとで前週の散歩なら、仕様どおり 409 の example を返す。オフラインからの後送りも含む。"""
+    if operation.get("operationId") != "createWalk" or not raw_body:
+        return None
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    started_at = payload.get("started_at") if isinstance(payload, dict) else None
+    if not isinstance(started_at, str):
+        return None
+    try:
+        started = datetime.fromisoformat(started_at)
+    except ValueError:
+        return None
+    if started.tzinfo is None:
+        return None
+    recorded = started.astimezone(ZoneInfo(JAPAN_TIMEZONE)).date()
+    if not weekly_result_closed(recorded, japan_now()):
+        return None
+    response = (operation.get("responses") or {}).get("409")
+    content = ((resolve_response(response) if response else {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("weeklyResultClosed") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "WEEKLY_RESULT_CLOSED",
+        "message": "先週の距離は確定のあとでは登録も上書きもできません。",
+    }
+
+
 def invalid_walking_source_error(operation: dict, raw_body: bytes):
     """歩行距離の source が healthkit 以外なら、仕様どおり 400 の example を返す。"""
     if operation.get("operationId") != "saveWalkingDistance" or not raw_body:
@@ -318,6 +349,9 @@ class MockHandler(BaseHTTPRequestHandler):
             closed_week_error = closed_walking_week_error(operation, request_path)
             if closed_week_error is not None:
                 return self.send_json(HTTP_CONFLICT, closed_week_error)
+            closed_walk = closed_walk_error(operation, raw_body)
+            if closed_walk is not None:
+                return self.send_json(HTTP_CONFLICT, closed_walk)
             code, example = success_response(operation)
             self.remember_accepted_deletion_key(operation, int(code), example)
             return self.send_json(int(code), period_example(operation, self.path, example))
