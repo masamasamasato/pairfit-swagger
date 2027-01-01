@@ -25,6 +25,8 @@ info:
 
     - Amazon Cognito（Sign in with Apple）が発行した JWT を Authorization: Bearer <JWT> ヘッダで送る。
 
+    - 削除済みアカウントの古い JWT には 401 `ACCOUNT_DELETED` を返す。JWT がない、または無効なときは 401 `UNAUTHORIZED` を返す。2台目の端末は、このコードで削除済みとログイン切れを見分ける。
+
     - 開発中のモック API は JWT を検証せず、常に example のダミーデータを返す。
 
 
@@ -283,9 +285,9 @@ paths:
 
         再試行では、保持済みトークンまたは取り消し完了を先に確認する。どちらかがあれば code は不要。どちらもなく、Sign in with Apple を使っていてヘッダーもないときだけ 400 `APPLE_AUTHORIZATION_CODE_REQUIRED` を返す。Sign in with Apple を使っていなければ、ヘッダーがなくても削除を続ける。
 
-        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。subject 照合に成功したトークンだけを、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed` にする。この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しからやり直す。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。再送で取り消しが再び失敗したら、また 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。招待コードの無効化と書き込み拒否は、この削除開始から行う。
+        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。subject 照合に成功したトークンだけを、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed`、`deletion_started` は false にする。この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しからやり直す。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。再送で取り消しが再び失敗したら、また 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。招待コードの無効化と書き込み拒否は、この削除開始から行う。
 
-        202 のあと、S3 の最終消去、CloudFront のキャッシュ無効化、レコード削除、Cognito の削除が途中で止まったときは、ジョブの `status` を `failed` にする。この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、止まった処理から再開する。再開したら `status` を `pending` に戻す。新しいジョブは作らない。
+        202 のあと、S3 の最終消去、CloudFront のキャッシュ無効化、レコード削除、Cognito の削除が途中で止まったときは、ジョブの `status` を `failed` にし、`deletion_started` は true のままにする。この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、止まった処理から再開する。再開したら `status` を `pending` に戻す。新しいジョブは作らない。
 
         '
       security:
@@ -318,6 +320,7 @@ paths:
                 deletion_id: del_01J8ZK9A1B
                 deletion_receipt: rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9
                 status: pending
+                deletion_started: true
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -408,7 +411,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9","status":"pending"}'
+              application/json: '{"deletion_id":"del_01J8ZK9A1B","deletion_receipt":"rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9","status":"pending","deletion_started":true}'
     options:
       tags:
       - CORS
@@ -450,7 +453,9 @@ paths:
 
         Cognito の削除前は JWT で照会できる。JWT での照会は、その利用者の唯一の削除ジョブを返す。ジョブがなければ 404 を返す。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。`Deletion-Receipt` があるときは receipt だけで判定し、JWT では補わない。形式が 32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` に合わない receipt と、どのジョブにも一致しない receipt は、JWT も receipt もないときと同じ 401 を返す。形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする。receipt 照会では 404 を返さない。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
 
-        `status` が `completed` のときだけ、クライアントは削除完了として扱う。`failed` は再試行が必要。削除開始前の `failed` では書き込み拒否を始めない。202 のあと中断した `failed` では、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、削除開始前の `failed` を返す。この照会は Cognito 削除前なので JWT で行う。
+        `status` が `completed` のときだけ、クライアントは削除完了として扱う。`failed` は再試行が必要。`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない。`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、`status` が `failed` で `deletion_started` が false を返す。この照会は Cognito 削除前なので JWT で行う。
+
+        `completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける。7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す。形式不正と存在しない receipt は、これまでどおり 401 `UNAUTHORIZED` を返し、期限切れとは区別する。
 
         '
       security:
@@ -490,8 +495,34 @@ paths:
               example:
                 deletion_id: del_01J8ZK9A1B
                 status: completed
+                deletion_started: true
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: JWT がない、無効、削除済みアカウントの古い JWT、または receipt が使えない。形式不正と存在しない receipt は UNAUTHORIZED。completed から 7 日を過ぎた receipt と、削除済みアカウントの古い JWT は ACCOUNT_DELETED。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unauthorized:
+                  summary: JWT がない、無効、または receipt が形式不正か存在しない
+                  value:
+                    code: UNAUTHORIZED
+                    message: 認証情報がありません。再度ログインしてください。
+                accountDeleted:
+                  summary: 削除済みアカウントの古い JWT、または期限切れの receipt
+                  value:
+                    code: ACCOUNT_DELETED
+                    message: このアカウントは削除されています。
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
         '404':
           description: JWT で照会したとき、削除ジョブが見つからない。Deletion-Receipt での照会では使わない
           content:
@@ -528,7 +559,7 @@ paths:
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
               method.response.header.Cache-Control: '''no-store'''
             responseTemplates:
-              application/json: '{"deletion_id":"del_01J8ZK9A1B","status":"completed"}'
+              application/json: '{"deletion_id":"del_01J8ZK9A1B","status":"completed","deletion_started":true}'
     options:
       tags:
       - CORS
@@ -3103,7 +3134,7 @@ components:
           schema:
             type: string
     Unauthorized:
-      description: JWT がない、または無効
+      description: JWT がない、または無効。削除済みアカウントの古い JWT は ACCOUNT_DELETED を返す。
       content:
         application/json:
           schema:
@@ -3111,6 +3142,25 @@ components:
           example:
             code: UNAUTHORIZED
             message: 認証情報がありません。再度ログインしてください。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
+    AccountDeleted:
+      description: 削除済みアカウントの古い JWT、または completed から 7 日を過ぎた receipt
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: ACCOUNT_DELETED
+            message: このアカウントは削除されています。
       headers:
         Access-Control-Allow-Origin:
           schema:
@@ -3223,6 +3273,7 @@ components:
       - deletion_id
       - deletion_receipt
       - status
+      - deletion_started
       properties:
         deletion_id:
           type: string
@@ -3239,12 +3290,16 @@ components:
           - pending
           - completed
           - failed
-          description: pending は削除処理中、completed は削除完了、failed は再試行が必要。削除開始前の failed では書き込み拒否を始めず、開始後の failed では書き込み拒否を維持して同じキーで再開する
+          description: pending は削除処理中、completed は削除完了、failed は再試行が必要。開始前か開始後かは deletion_started で見分ける
+        deletion_started:
+          type: boolean
+          description: 削除を始めたあとなら true。開始前の failed は false。開始後の failed は true
     AccountDeletionStatus:
       type: object
       required:
       - deletion_id
       - status
+      - deletion_started
       properties:
         deletion_id:
           type: string
@@ -3255,7 +3310,10 @@ components:
           - pending
           - completed
           - failed
-          description: pending は削除処理中、completed は削除完了、failed は再試行が必要。削除開始前の failed では書き込み拒否を始めず、開始後の failed では書き込み拒否を維持して同じキーで再開する
+          description: pending は削除処理中、completed は削除完了、failed は再試行が必要。開始前か開始後かは deletion_started で見分ける
+        deletion_started:
+          type: boolean
+          description: 削除を始めたあとなら true。開始前の failed は false。開始後の failed は true
     Error:
       type: object
       required:

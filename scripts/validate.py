@@ -344,6 +344,12 @@ def main() -> int:
         ng("DELETE /v1/account: 複数の削除対象スポットを除いて写真を引き継ぐ記述がない")
     elif "この判定と削除は、残す側の参照変更と原子的に同期する" not in delete_description:
         ng("DELETE /v1/account: 残す側の参照変更と削除を原子的に同期する記述がない")
+    elif "deletion_started" not in delete_description or "deletion_started" not in get_description:
+        ng("アカウント削除: 開始前と開始後の failed を deletion_started で見分ける記述がない")
+    elif "7 日" not in get_description or "ACCOUNT_DELETED" not in get_description:
+        ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日とし、期限後は ACCOUNT_DELETED にする記述がない")
+    elif "ACCOUNT_DELETED" not in spec["info"]["description"]:
+        ng("認証: 削除済みアカウントの古い JWT に ACCOUNT_DELETED を返す記述がない")
     elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
         ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
     else:

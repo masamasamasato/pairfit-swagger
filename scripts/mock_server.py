@@ -61,6 +61,8 @@ list_routes = [
     if method in METHODS and method != "options"
 ]
 UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+ACCOUNT_DELETED = spec["components"]["responses"]["AccountDeleted"]["content"]["application/json"]["example"]
+DELETED_ACCOUNT_TOKEN = "Bearer deleted-account"
 
 
 VALID_PERIODS = {"week", "month", "start"}
@@ -172,6 +174,9 @@ class MockHandler(BaseHTTPRequestHandler):
             request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
             if not deletion_secret_is_valid(request_key):
                 return self.send_json(HTTP_BAD_REQUEST, INVALID_REQUEST)
+
+        if (self.headers.get("Authorization") or "").strip() == DELETED_ACCOUNT_TOKEN:
+            return self.send_json(HTTP_UNAUTHORIZED, ACCOUNT_DELETED)
 
         if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
