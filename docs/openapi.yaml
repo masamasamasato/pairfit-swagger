@@ -179,9 +179,9 @@ paths:
 
         削除を始めたら、本人が発行した未使用の招待コードを無効化する。招待コードの検証と連携の確定は、この無効化と同期する。無効化より前に受け付けた `POST /v1/pair/join` は、完了するか拒否されるまで待ち、そのあとでペアを解除する。無効化のあと、そのコードでの `POST /v1/pair/join` は 400 `INVALID_INVITE_CODE` を返す。解除のあとで連携を確定しない。削除の再試行以外の本人データの書き込みも拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。削除対象の本人スポットと、同じ写真キーを参照する残す側スポットへのパートナーの更新と削除も、写真の引き継ぎとスポット削除が終わるまで同じ 409 で拒否する。受付済みの書き込みが終わってから最終消去する。
 
-        写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。発行済みの署名付き PUT URL は、削除開始後も有効期限まで使えることがある。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。`completed` のあとに届いた写真は、S3 の作成イベント `ObjectCreated` で検知して消し直す。
+        写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。削除対象のキーは永続的に記録し、ジョブの `status` が `pending`、`failed`、`completed` のどれでも残す。発行済みの署名付き PUT URL は、削除開始後も有効期限まで使えることがある。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。S3 の最終消去のあと、CloudFront の無効化や Cognito の削除を待つ `pending` のあいだも、`completed` のあとも、記録したキーへの作成イベント `ObjectCreated` で写真を検知したら消し直し、そのキーの CloudFront キャッシュも無効化し直す。この再消去と再無効化は、ジョブの状態に関係なく行い、完了判定と同期する。`completed` にする前に届いた `ObjectCreated` は、消し直しと再無効化が終わるまで `completed` にしない。
 
-        Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3 の最終消去、そのあとの CloudFront キャッシュ無効化、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。
+        Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3 の最終消去、そのあとの CloudFront キャッシュ無効化、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。`completed` の直前に届いた `ObjectCreated` の再消去と再無効化も、完了の条件に含める。
 
         Sign in with Apple を使う場合は、任意ヘッダー `Apple-Authorization-Code` で authorization code を渡す。DELETE の本文は使わない。サーバーはまず `https://appleid.apple.com/auth/token` でコードをトークンに交換し、得た refresh token または access token で `https://appleid.apple.com/auth/revoke` を呼ぶ。authorization code とトークンはログに出さない。Apple の code 交換、subject の照合、取り消しは、202 を返す前に行う。202 を返したあとに取り消しを始めない。
 

@@ -346,6 +346,8 @@ def main() -> int:
         ng("DELETE /v1/account: 残す側の参照変更と削除を原子的に同期する記述がない")
     elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
         ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
+    elif "削除対象のキーは永続的に記録し" not in delete_description or "ObjectCreated" not in delete_description or "CloudFront キャッシュも無効化し直す" not in delete_description:
+        ng("DELETE /v1/account: 後着写真を状態に関係なく再消去し、CloudFront も無効化し直す記述がない")
     else:
         ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
     revoke_example = (
