@@ -189,7 +189,9 @@ paths:
 
         再試行では、保持済みトークンまたは取り消し完了を先に確認する。どちらかがあれば code は不要。どちらもなく、Sign in with Apple を使っていてヘッダーもないときだけ 400 `APPLE_AUTHORIZATION_CODE_REQUIRED` を返す。Sign in with Apple を使っていなければ、ヘッダーがなくても削除を続ける。
 
-        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed` にする。`failed` のあいだは削除を始めない。招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しを再開する。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。招待コードの無効化と書き込み拒否は、この削除開始から行う。
+        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed` にする。この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しを再開する。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。招待コードの無効化と書き込み拒否は、この削除開始から行う。
+
+        202 のあと、S3 の最終消去、CloudFront のキャッシュ無効化、レコード削除、Cognito の削除が途中で止まったときは、ジョブの `status` を `failed` にする。この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、止まった処理から再開する。再開したら `status` を `pending` に戻す。新しいジョブは作らない。
 
         '
 
@@ -280,7 +282,7 @@ paths:
 
         Cognito の削除前は JWT で照会できる。JWT での照会は、その利用者の唯一の削除ジョブを返す。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
 
-        `status` が `completed` のときだけ、クライアントは削除完了として扱う。`failed` は再試行が必要で、削除はまだ始まっていない。Apple の取り消しに失敗して 500 を返したジョブも `failed` を返す。この照会は Cognito 削除前なので JWT で行う。
+        `status` が `completed` のときだけ、クライアントは削除完了として扱う。`failed` は再試行が必要。削除開始前の `failed` では書き込み拒否を始めない。202 のあと中断した `failed` では、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、削除開始前の `failed` を返す。この照会は Cognito 削除前なので JWT で行う。
 
         '
       security:
@@ -1779,7 +1781,7 @@ components:
           - pending
           - completed
           - failed
-          description: pending は削除処理中、completed は削除完了、failed は再試行が必要で削除はまだ始まっていない
+          description: pending は削除処理中、completed は削除完了、failed は再試行が必要。削除開始前の failed では書き込み拒否を始めず、開始後の failed では書き込み拒否を維持して同じキーで再開する
     AccountDeletionStatus:
       type: object
       required:
@@ -1795,7 +1797,7 @@ components:
           - pending
           - completed
           - failed
-          description: pending は削除処理中、completed は削除完了、failed は再試行が必要で削除はまだ始まっていない
+          description: pending は削除処理中、completed は削除完了、failed は再試行が必要。削除開始前の failed では書き込み拒否を始めず、開始後の failed では書き込み拒否を維持して同じキーで再開する
     Error:
       type: object
       required:
