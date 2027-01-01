@@ -372,10 +372,14 @@ def main() -> int:
         ng("GET /v1/account/deletion: 期限切れ receipt を UNAUTHORIZED にしない記述がない")
     elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
         ng("GET /v1/account/deletion: 期限切れ receipt の ACCOUNT_DELETED を削除完了として扱う記述がない")
-    elif "削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない" not in get_description:
-        ng("GET /v1/account/deletion: JWT の ACCOUNT_DELETED だけでは削除完了としない記述がない")
-    elif "`Deletion-Receipt` を持つ端末は、receipt 照会で `completed`" not in get_description:
-        ng("GET /v1/account/deletion: receipt を持つ端末が completed まで照会を続ける記述がない")
+    elif "JWT による 401 `ACCOUNT_DELETED` は、削除ジョブが `completed` になったあとだけ返す" not in get_description:
+        ng("GET /v1/account/deletion: JWT の ACCOUNT_DELETED を completed のあとだけ返す記述がない")
+    elif "クライアントは JWT の `ACCOUNT_DELETED` を受けたら端末データを消す" not in get_description:
+        ng("GET /v1/account/deletion: JWT の ACCOUNT_DELETED を受けたら端末データを消す記述がない")
+    elif "`Deletion-Receipt` を持つ端末も、JWT で `ACCOUNT_DELETED` を受けたら端末データを消す" not in get_description:
+        ng("GET /v1/account/deletion: receipt を持つ端末も JWT の ACCOUNT_DELETED で端末データを消す記述がない")
+    elif "JWT が使えないときは、receipt 照会で `completed`" not in get_description:
+        ng("GET /v1/account/deletion: JWT が使えないとき receipt 照会で completed まで続ける記述がない")
     elif "署名を検証できた JWT で、期限切れも含む" not in spec["info"]["description"]:
         ng("認証: 期限切れでも署名を検証できた削除済み JWT に ACCOUNT_DELETED を返す記述がない")
     elif "削除済みの利用者は Cognito の `sub` で見分け、その `sub` は `completed` から 7 日まで保持する" not in spec["info"]["description"]:
@@ -420,6 +424,20 @@ def main() -> int:
         ng("DELETE /v1/account: 無効化の未完了を残し、S3 の有無に関係なく再試行する記述がない")
     elif "待ちのあいだに処理が止まったときも、ジョブの `status` を `failed` にし" not in delete_description or "同じキーでその待ちから再開する" not in delete_description:
         ng("DELETE /v1/account: 待ちのあいだに止まった処理を failed にして同じキーで再開する記述がない")
+    elif "削除開始から 1800 秒の待ちのあとの S3 存在確認が失敗したときも、アップロード拒否設定の追加または解除が失敗したときも、ジョブの `status` を `failed` にし、`deletion_started` は true のままにする" not in delete_description:
+        ng("DELETE /v1/account: S3 存在確認と拒否設定の失敗を failed にし deletion_started を true のままにする記述がない")
+    elif "S3 存在確認が失敗したとき、またはアップロード拒否設定の追加や解除が失敗したときも、同じキーでその処理から再開する" not in delete_description:
+        ng("DELETE /v1/account: S3 存在確認と拒否設定の失敗を同じキーで再開する記述がない")
+    elif "拒否設定の追加に失敗したときは、バケットポリシーがまだ無くても、署名付き URL の発行とスポットへの登録の拒否は維持し、同じキーで追加に成功するまで後続の消去へ進まない" not in delete_description:
+        ng("DELETE /v1/account: 拒否設定の追加失敗でも API 側の拒否を維持し、成功まで進まない記述がない")
+    elif "削除開始から 1800 秒の待ちのあとの S3 存在確認が失敗したときも、アップロード拒否設定の追加または解除が失敗したときも、`deletion_started` が true の `failed` を返し、同じキーで再開する" not in get_description:
+        ng("GET /v1/account/deletion: S3 存在確認と拒否設定の失敗を failed にして同じキーで再開する記述がない")
+    elif "JWT の `ACCOUNT_DELETED` を受けたら、receipt 照会を終える" not in get_description:
+        ng("GET /v1/account/deletion: JWT の ACCOUNT_DELETED を receipt 照会の終了条件にする記述がない")
+    elif "Cognito の削除は `completed` の直前まで行わない" not in get_description or "receipt を持たない別端末は、JWT で照会を続ける" not in get_description:
+        ng("GET /v1/account/deletion: 未完了のあいだの JWT 照会を定める記述がない")
+    elif "削除済みアカウントの JWT には、削除ジョブが `completed` になったあとだけ 401 `ACCOUNT_DELETED` を返す" not in spec["info"]["description"]:
+        ng("認証: JWT の ACCOUNT_DELETED を completed のあとだけ返す記述がない")
     elif spec["components"]["schemas"]["PresignedUpload"]["properties"]["expires_in_sec"].get("enum") != [900]:
         ng("POST /v1/media/presigned-upload: expires_in_sec が 900 に固定されていない")
     elif "`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す" not in get_description:
