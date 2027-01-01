@@ -378,8 +378,10 @@ def main() -> int:
         ng("GET /v1/account/deletion: receipt を持つ端末が completed まで照会を続ける記述がない")
     elif "署名を検証できた JWT で、期限切れも含む" not in spec["info"]["description"]:
         ng("認証: 期限切れでも署名を検証できた削除済み JWT に ACCOUNT_DELETED を返す記述がない")
-    elif "削除済みの利用者 ID は `completed` から 7 日まで保持する" not in spec["info"]["description"]:
-        ng("認証: 削除済みの利用者 ID を completed から 7 日保持する記述がない")
+    elif "削除済みの利用者は Cognito の `sub` で見分け、その `sub` は `completed` から 7 日まで保持する" not in spec["info"]["description"]:
+        ng("認証: 削除済みの利用者を Cognito の sub で見分け、completed から 7 日保持する記述がない")
+    elif "Apple ID では見分けない" not in spec["info"]["description"]:
+        ng("認証: 削除済みの判定に Apple ID を使わない記述がない")
     elif "通常の JWT 検証に成功した未削除の利用者は認証を通す" not in spec["info"]["description"]:
         ng("認証: 未削除利用者の有効な JWT を通す記述がない")
     elif "削除済みの利用者 ID を保持していないときは 401 `UNAUTHORIZED`" in spec["info"]["description"]:
@@ -408,6 +410,14 @@ def main() -> int:
         ng("DELETE /v1/account: 期限前に受け付けた PUT の完了を待ってから存在確認する記述がない")
     elif "存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない" not in delete_description:
         ng("DELETE /v1/account: 進行中の PUT 待ちの終わりを書いて completed にしない記述がない")
+    elif "発行済みの署名付き PUT URL からの PUT も、このバケットポリシーで拒否する" not in delete_description:
+        ng("DELETE /v1/account: 発行済み URL からの PUT をバケットポリシーで拒否する記述がない")
+    elif "再試行しても失敗したイベントは DLQ へ送る" not in delete_description or "記録したキーは定期的に見直し" not in delete_description:
+        ng("DELETE /v1/account: ObjectCreated の再試行、DLQ、記録キーの定期見直しがない")
+    elif "待ちのあいだに処理が止まったときも、ジョブの `status` を `failed` にし" not in delete_description or "同じキーでその待ちから再開する" not in delete_description:
+        ng("DELETE /v1/account: 待ちのあいだに止まった処理を failed にして同じキーで再開する記述がない")
+    elif spec["components"]["schemas"]["PresignedUpload"]["properties"]["expires_in_sec"].get("enum") != [900]:
+        ng("POST /v1/media/presigned-upload: expires_in_sec が 900 に固定されていない")
     elif "`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す" not in get_description:
         ng("GET /v1/account/deletion: completed を PUT の待ちと S3 の残存確認後に返す記述がない")
     else:

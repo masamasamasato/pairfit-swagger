@@ -23,7 +23,7 @@ info:
 
     - Amazon Cognito（Sign in with Apple）が発行した JWT を Authorization: Bearer <JWT> ヘッダで送る。
 
-    - 通常の JWT 検証に成功した未削除の利用者は認証を通す。JWT がない、署名を検証できない、通常の期限切れなど、削除済みではない認証失敗は 401 `UNAUTHORIZED` を返す。削除済みアカウントの JWT には 401 `ACCOUNT_DELETED` を返す。対象は署名を検証できた JWT で、期限切れも含む。削除済みの利用者 ID は `completed` から 7 日まで保持する。保持期間を過ぎたあとは、その JWT でも `ACCOUNT_DELETED` ではなく `UNAUTHORIZED` を返す。`Deletion-Receipt` がある照会と、`Deletion-Request-Key` だけの DELETE 再送は、それぞれの操作の認証規則に従う。2台目の端末は、このコードで削除済みとログイン切れを見分ける。
+    - 通常の JWT 検証に成功した未削除の利用者は認証を通す。JWT がない、署名を検証できない、通常の期限切れなど、削除済みではない認証失敗は 401 `UNAUTHORIZED` を返す。削除済みアカウントの JWT には 401 `ACCOUNT_DELETED` を返す。対象は署名を検証できた JWT で、期限切れも含む。削除済みの利用者は Cognito の `sub` で見分け、その `sub` は `completed` から 7 日まで保持する。Apple ID では見分けない。Apple ID で見分けると、7 日以内に再登録したアカウントまで `ACCOUNT_DELETED` になる。保持期間を過ぎたあとは、その JWT でも `ACCOUNT_DELETED` ではなく `UNAUTHORIZED` を返す。`Deletion-Receipt` がある照会と、`Deletion-Request-Key` だけの DELETE 再送は、それぞれの操作の認証規則に従う。2台目の端末は、このコードで削除済みとログイン切れを見分ける。
 
     - 開発中のモック API は JWT を検証せず、常に example のダミーデータを返す。
 
@@ -181,7 +181,7 @@ paths:
 
         削除を始めたら、本人が発行した未使用の招待コードを無効化する。招待コードの検証と連携の確定は、この無効化と同期する。無効化より前に受け付けた `POST /v1/pair/join` は、完了するか拒否されるまで待ち、そのあとでペアを解除する。無効化のあと、そのコードでの `POST /v1/pair/join` は 400 `INVALID_INVITE_CODE` を返す。解除のあとで連携を確定しない。削除の再試行以外の本人データの書き込みも拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。削除対象の本人スポットと、同じ写真キーを参照する残す側スポットへのパートナーの更新と削除も、写真の引き継ぎとスポット削除が終わるまで同じ 409 で拒否する。受付済みの書き込みが終わってから最終消去する。
 
-        写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。削除対象のキーは永続的に記録し、ジョブの `status` が `pending`、`failed`、`completed` のどれでも残す。発行済みの署名付き PUT URL は、削除開始後も有効期限まで使えることがある。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。S3 の最終消去のあと、CloudFront の無効化や Cognito の削除を待つ `pending` のあいだも、`completed` のあとも、記録したキーへの作成イベント `ObjectCreated` で写真を検知したら消し直し、そのキーの CloudFront キャッシュも無効化し直す。この再消去と再無効化は、ジョブの状態に関係なく行い、完了判定と同期する。署名付き URL の期限前に S3 が受け付けた PUT は、期限のあとにも完了し得る。サーバーは送信中の PUT の終了を直接は確認できない。記録したキーごとに、最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない。900 秒は、期限前に受け付けた PUT が完了するための待ちである。この待ちと、削除開始から 1800 秒の待ちの、遅い方を過ぎるまで `completed` にしない。`completed` にする前に、記録したキーが S3 に残っていないかを確認する。`ObjectCreated` の配送が遅れても、S3 にオブジェクトがあればこの確認で見つけて消し、そのキーの CloudFront キャッシュも無効化し直す。残っていないことを確認できるまで `completed` にしない。到着済みの `ObjectCreated` だけを待って `completed` にしない。存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない。
+        写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。削除開始時に、S3 のバケットポリシーで削除対象キーへの PUT を拒否する。発行済みの署名付き PUT URL からの PUT も、このバケットポリシーで拒否する。削除対象のキーは永続的に記録し、ジョブの `status` が `pending`、`failed`、`completed` のどれでも残す。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。S3 の最終消去のあと、CloudFront の無効化や Cognito の削除を待つ `pending` のあいだも、`completed` のあとも、記録したキーへの作成イベント `ObjectCreated` で写真を検知したら消し直し、そのキーの CloudFront キャッシュも無効化し直す。この再消去と再無効化は、ジョブの状態に関係なく行い、完了判定と同期する。`ObjectCreated` の処理が失敗したら再試行する。再試行しても失敗したイベントは DLQ へ送る。記録したキーは定期的に見直し、S3 に残っていれば消し直し、そのキーの CloudFront キャッシュも無効化し直す。署名付き URL の期限前に S3 が受け付けた PUT は、期限のあとにも完了し得る。サーバーは送信中の PUT の終了を直接は確認できない。記録したキーごとに、最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない。900 秒は、期限前に受け付けた PUT が完了するための待ちである。この待ちと、削除開始から 1800 秒の待ちの、遅い方を過ぎるまで `completed` にしない。`completed` にする前に、記録したキーが S3 に残っていないかを確認する。`ObjectCreated` の配送が遅れても、S3 にオブジェクトがあればこの確認で見つけて消し、そのキーの CloudFront キャッシュも無効化し直す。残っていないことを確認できるまで `completed` にしない。到着済みの `ObjectCreated` だけを待って `completed` にしない。存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない。
 
         Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3 の最終消去、記録したキーの S3 存在確認でオブジェクトが残っていないこと、そのあとの CloudFront キャッシュ無効化、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。`completed` の直前に届いた `ObjectCreated` の再消去と再無効化も、完了の条件に含める。存在確認のあとにオブジェクトが残っていれば、消し直しと再無効化が終わるまで `completed` にしない。
 
@@ -193,7 +193,7 @@ paths:
 
         `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。subject 照合に成功したトークンだけを、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。Cognito は消さない。このとき削除ジョブと交換済みトークンは保持し、ジョブの `status` は `failed`、`deletion_started` は false にする。この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、保持済みトークンで取り消しからやり直す。再送では code は不要。取り消しが成功したら 202 を返し、`status` を `pending` にして削除を始める。再送で取り消しが再び失敗したら、また 500 `APPLE_REVOKE_FAILED` を返し、receipt は返さない。招待コードの無効化と書き込み拒否は、この削除開始から行う。
 
-        202 のあと、S3 の最終消去、CloudFront のキャッシュ無効化、レコード削除、Cognito の削除が途中で止まったときは、ジョブの `status` を `failed` にし、`deletion_started` は true のままにする。この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、止まった処理から再開する。再開したら `status` を `pending` に戻す。新しいジョブは作らない。
+        202 のあと、S3 の最終消去、CloudFront のキャッシュ無効化、レコード削除、Cognito の削除が途中で止まったときは、ジョブの `status` を `failed` にし、`deletion_started` は true のままにする。署名付き URL の期限待ち、または削除開始から 1800 秒の待ちのあいだに処理が止まったときも、ジョブの `status` を `failed` にし、`deletion_started` は true のままにする。この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する。クライアントは同じ `Deletion-Request-Key` で DELETE を再送し、止まった処理から再開する。待ちのあいだに止まったときも、同じキーでその待ちから再開する。再開したら `status` を `pending` に戻す。新しいジョブは作らない。
 
         '
 
@@ -285,7 +285,7 @@ paths:
 
         Cognito の削除前は JWT で照会できる。JWT での照会は、その利用者の唯一の削除ジョブを返す。ジョブがなければ 404 を返す。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。`Deletion-Receipt` があるときは receipt だけで判定し、JWT では補わない。形式が 32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` に合わない receipt と、どのジョブにも一致しない receipt は、JWT も receipt もないときと同じ 401 を返す。形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする。receipt 照会では 404 を返さない。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
 
-        `status` が `completed` のとき、または 7 日を過ぎた receipt による 401 `ACCOUNT_DELETED` のとき、クライアントは削除完了として扱う。`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す。削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない。`Deletion-Receipt` を持つ端末は、receipt 照会で `completed`、または完了後の期限切れによる 401 `ACCOUNT_DELETED` を確認するまで、照会と必要な再試行を続ける。形式不正と存在しない receipt の 401 `UNAUTHORIZED` は削除完了として扱わない。`failed` は再試行が必要。`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない。`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、`status` が `failed` で `deletion_started` が false を返す。この照会は Cognito 削除前なので JWT で行う。
+        `status` が `completed` のとき、または 7 日を過ぎた receipt による 401 `ACCOUNT_DELETED` のとき、クライアントは削除完了として扱う。`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す。削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない。`Deletion-Receipt` を持つ端末は、receipt 照会で `completed`、または完了後の期限切れによる 401 `ACCOUNT_DELETED` を確認するまで、照会と必要な再試行を続ける。形式不正と存在しない receipt の 401 `UNAUTHORIZED` は削除完了として扱わない。`failed` は再試行が必要。`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない。`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。署名付き URL の期限待ち、または削除開始から 1800 秒の待ちのあいだに処理が止まったときも、`deletion_started` が true の `failed` を返し、同じキーで再開する。Apple の取り消しに失敗して 500 を返したジョブは、`status` が `failed` で `deletion_started` が false を返す。この照会は Cognito 削除前なので JWT で行う。
 
         `completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける。7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す。形式不正と存在しない receipt は、これまでどおり 401 `UNAUTHORIZED` を返し、期限切れとは区別する。一度受け付けた receipt の照合情報は破棄しない。保持上限は設けない。破棄して未登録の receipt と同じ 401 `UNAUTHORIZED` にしない。`Deletion-Receipt` を持つ端末は、`completed` か、期限切れによる 401 `ACCOUNT_DELETED` を確認するまで照会を続ける。
 
@@ -1385,7 +1385,7 @@ paths:
 
         iPhone は返ってきた upload_url へ method: PUT と headers を付けてファイルを直接アップロードし、s3_key を POST /v1/spots または PATCH /v1/spots/{spot_id} に渡す。
 
-        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。アカウント削除の開始後は、その利用者へ新しい URL を発行せず、409 `ACCOUNT_DELETION_IN_PROGRESS` を返す。
+        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。`expires_in_sec` は常に 900 を返す。アカウント削除の開始後は、その利用者へ新しい URL を発行せず、409 `ACCOUNT_DELETION_IN_PROGRESS` を返す。削除開始後は、発行済みの URL からの PUT も S3 のバケットポリシーで拒否する。
 
         '
       requestBody:
@@ -1726,7 +1726,7 @@ components:
             code: INVALID_REQUEST
             message: 入力内容を確認してください。
     Unauthorized:
-      description: JWT がない、署名を検証できない、または通常の期限切れのときは UNAUTHORIZED。通常の JWT 検証に成功した未削除の利用者は認証を通す。署名を検証できた削除済みアカウントの JWT は、期限切れでも ACCOUNT_DELETED を返す。削除済みの利用者 ID の保持期間を過ぎたあとは UNAUTHORIZED を返す。Deletion-Request-Key だけの DELETE 再送は、その操作の認証規則に従う。
+      description: JWT がない、署名を検証できない、または通常の期限切れのときは UNAUTHORIZED。通常の JWT 検証に成功した未削除の利用者は認証を通す。署名を検証できた削除済みアカウントの JWT は、期限切れでも ACCOUNT_DELETED を返す。削除済みの利用者は Cognito の sub で見分け、その保持期間を過ぎたあとは UNAUTHORIZED を返す。Apple ID では見分けない。Deletion-Request-Key だけの DELETE 再送は、その操作の認証規則に従う。
       content:
         application/json:
           schema:
@@ -2492,7 +2492,9 @@ components:
           type: string
         expires_in_sec:
           type: integer
-          description: URL の有効期間（秒）
+          enum:
+          - 900
+          description: URL の有効期間（秒）。常に 900 を返す。
     NextCheckpoint:
       type: object
       nullable: true
