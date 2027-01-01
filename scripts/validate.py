@@ -388,6 +388,8 @@ def main() -> int:
         ng("認証: Unauthorized に未削除利用者を通す記述がない")
     elif set((spec["components"]["responses"]["Unauthorized"]["content"]["application/json"].get("examples") or {})) != {"unauthorized", "accountDeleted"}:
         ng("認証: Unauthorized に unauthorized と accountDeleted の名前付き例がない")
+    elif "AccountDeleted" in spec["components"]["responses"]:
+        ng("認証: 操作から参照しない AccountDeleted が残っている")
     elif "削除済みの利用者 ID を保持していない" in spec["components"]["responses"]["Unauthorized"]["description"]:
         ng("認証: Unauthorized に未削除利用者まで拒否する記述が残っている")
     elif "通常の JWT 検証に成功した未削除の利用者は、この応答にしない" not in spec["paths"]["/v1/account/deletion"]["get"]["responses"]["401"]["description"]:

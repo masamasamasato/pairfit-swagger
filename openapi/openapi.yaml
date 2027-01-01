@@ -1742,15 +1742,6 @@ components:
               value:
                 code: ACCOUNT_DELETED
                 message: このアカウントは削除されています。
-    AccountDeleted:
-      description: 削除済みアカウントの古い JWT、または completed から 7 日を過ぎた receipt
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            code: ACCOUNT_DELETED
-            message: このアカウントは削除されています。
     WalkNotFound:
       description: 散歩記録が見つからない
       content:

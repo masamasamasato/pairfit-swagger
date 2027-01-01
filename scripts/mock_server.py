@@ -61,7 +61,7 @@ list_routes = [
     if method in METHODS and method != "options"
 ]
 UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["unauthorized"]["value"]
-ACCOUNT_DELETED = spec["components"]["responses"]["AccountDeleted"]["content"]["application/json"]["example"]
+ACCOUNT_DELETED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["accountDeleted"]["value"]
 DELETED_ACCOUNT_TOKEN = "deleted-account"
 
 

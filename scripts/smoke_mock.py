@@ -211,7 +211,7 @@ def run_checks():
     case_number += 1
 
     deleted_status, deleted_body = request("GET", "/v1/me", ["Authorization: Bearer deleted-account"])
-    account_deleted = spec["components"]["responses"]["AccountDeleted"]["content"]["application/json"]["example"]
+    account_deleted = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["accountDeleted"]["value"]
     assert deleted_status == HTTP_UNAUTHORIZED, f"GET /v1/me: 削除済みアカウントの古いトークンで {deleted_status} が返りました"
     assert json.loads(deleted_body) == account_deleted, f"GET /v1/me: 削除済みアカウントの JSON が ACCOUNT_DELETED と異なります: {deleted_body}"
     print(f"ケース{case_number}：GET /v1/me を削除済みアカウントの古いトークンで呼ぶとき、401 ACCOUNT_DELETED を返すことを確認する")
