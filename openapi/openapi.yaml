@@ -169,15 +169,22 @@ paths:
 
         本人のプロフィール、体重記録、散歩、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
 
-        スポットに紐づく S3 の写真・動画も消す。レコードを消す前にオブジェクトキーを確保し、S3 の消去まで終わったときだけ成功とする。
+        `POST /v1/media/presigned-upload` で発行した S3 キーは、スポット登録の前から本人に紐づけて記録する。アカウント削除では、スポットに紐づいた写真・動画と、登録されなかった未紐付けのアップロードの両方を消す。
 
-        Cognito のユーザーを削除し、発行済みセッションを無効化する。認証アカウントが残っているあいだは削除完了としない。
+        削除を始めたら、その利用者への署名付き PUT URL の新規発行を止める。発行済み URL は Cognito を消しても有効期限まで使えるので、既発行 URL の有効期限（例では 900 秒）と進行中の PUT が終わるまで待ち、そのあと S3 を最終消去する。最終消去が終わるまで 204 を返さない。
 
-        成功時は 204 で本文を返さない。
+        削除ジョブは途中経過を残す。すでに消えたデータがあっても、同じ削除を再開できる。Cognito のユーザー削除とセッション無効化は最後に行う。認証を先に消して、残データの削除を再試行できなくしない。
 
-        Sign in with Apple を使う場合は、任意ヘッダー `Apple-Authorization-Code` で authorization code を渡す。DELETE の本文は使わない。サーバーはまず `https://appleid.apple.com/auth/token` でコードをトークンに交換し、得た refresh token または access token で `https://appleid.apple.com/auth/revoke` を呼ぶ。authorization code とトークンはログに出さない。ヘッダーは省略できる。
+        成功時は 204 で本文を返さない。S3、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ 204 とする。
+
+        Sign in with Apple を使う場合は、任意ヘッダー `Apple-Authorization-Code` で authorization code を渡す。DELETE の本文は使わない。サーバーはまず `https://appleid.apple.com/auth/token` でコードをトークンに交換し、得た refresh token または access token で `https://appleid.apple.com/auth/revoke` を呼ぶ。authorization code とトークンはログに出さない。
+
+        ヘッダー省略時は、その利用者が Sign in with Apple を使っていなければ取り消しをせず削除を続ける。Sign in with Apple を使っているのにヘッダーがないときは 400 `APPLE_AUTHORIZATION_CODE_REQUIRED` を返し、データは消さない。クライアントは新しい code を付けてやり直す。
+
+        `/auth/token` が失敗したときは 400 `APPLE_AUTHORIZATION_CODE_INVALID` を返し、データは消さない。code は交換後に再利用できない。交換に成功したトークンは、取り消しが終わるまで安全に保持する。`/auth/revoke` が失敗したときは 500 を返し、Cognito は消さない。再試行では保持したトークンで取り消しをやり直す。保持したトークンがないときだけ、クライアントは新しい code を渡す。
 
         '
+
       parameters:
       - name: Apple-Authorization-Code
         in: header
@@ -188,13 +195,53 @@ paths:
         description: Sign in with Apple の authorization code。未使用なら省略する。値はログに出さない。
       responses:
         '204':
-          description: 削除成功（本文なし）
+          description: 削除成功（本文なし）。S3 の最終消去、レコード、必要な Apple の取り消し、Cognito の削除が終わったときだけ返す。
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Apple の authorization code がない、または交換できない。この場合はデータを消さない。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                appleCodeRequired:
+                  summary: Sign in with Apple の利用者が code を渡していない
+                  value:
+                    code: APPLE_AUTHORIZATION_CODE_REQUIRED
+                    message: Apple の確認が必要です。もう一度削除してください。
+                appleCodeInvalid:
+                  summary: authorization code をトークンに交換できない
+                  value:
+                    code: APPLE_AUTHORIZATION_CODE_INVALID
+                    message: Apple の確認に失敗しました。もう一度削除してください。
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
-          $ref: '#/components/responses/InternalServerError'
+          description: 削除の途中で失敗した。204 ではないので、クライアントは削除完了としない。再試行では削除ジョブを再開する。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                appleRevokeFailed:
+                  summary: Apple の取り消しに失敗した
+                  value:
+                    code: APPLE_REVOKE_FAILED
+                    message: アカウントを削除できませんでした。時間をおいて再度お試しください。
+                deleteIncomplete:
+                  summary: S3、レコード、または Cognito の削除が終わっていない
+                  value:
+                    code: ACCOUNT_DELETE_INCOMPLETE
+                    message: アカウントを削除できませんでした。時間をおいて再度お試しください。
+                internal:
+                  summary: サーバー内部エラー
+                  value:
+                    code: INTERNAL_SERVER_ERROR
+                    message: サーバーでエラーが発生しました。時間をおいて再度お試しください。
   /v1/me/data:
     delete:
       tags:
@@ -1169,6 +1216,8 @@ paths:
       description: 'スポットの写真・動画を追加するときに使う。
 
         iPhone は返ってきた upload_url へ method: PUT と headers を付けてファイルを直接アップロードし、s3_key を POST /v1/spots または PATCH /v1/spots/{spot_id} に渡す。
+
+        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。アカウント削除の開始後は、その利用者へ新しい URL を発行しない。
 
         '
       requestBody:
