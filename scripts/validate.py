@@ -359,6 +359,14 @@ def main() -> int:
         ng("GET /v1/home/summary: null のあいだ iOS がポップアップを出さない記述がない")
     elif "WEEKLY_RESULT_CLOSED" not in home_description or "再送しない" not in home_description:
         ng("GET /v1/home/summary: 確定後の拒否と iOS が再送しない記述がない")
+    elif "月曜に歩かず" not in home_description:
+        ng("GET /v1/home/summary: 月曜に距離が送られない人がいるペアは 12:00 に確定すると書かれていない")
+    elif "確定時に保存した先週の距離と勝敗だけを返す" not in home_description:
+        ng("GET /v1/home/summary: last_week が確定時に保存した結果だけを返す記述がない")
+    elif "記録をリセットしても" not in home_description or "散歩を削除しても" not in home_description:
+        ng("GET /v1/home/summary: 確定後のリセットと散歩削除で結果が変わらない記述がない")
+    elif "lead.distance.leader" not in home_description or "tie" not in home_description:
+        ng("GET /v1/home/summary: none、null、tie のとき leader を null にする記述がない")
     else:
         last_week_example = (home_content.get("x-period-examples") or {}).get("last_week") or {}
         last_week_value = last_week_example.get("value") if isinstance(last_week_example, dict) else None
@@ -372,8 +380,12 @@ def main() -> int:
             ng("GET /v1/home/summary: last_week の example に勝敗がない")
         elif not isinstance(no_result_value, dict) or no_result_value.get("weekly_result") != "none":
             ng("GET /v1/home/summary: 勝敗なしの example が weekly_result none ではない")
+        elif ((no_result_value.get("lead") or {}).get("distance") or {}).get("leader") is not None:
+            ng("GET /v1/home/summary: 勝敗なしの example の lead.distance.leader が null ではない")
         elif not isinstance(pending_value, dict) or pending_value.get("weekly_result") is not None or pending_value.get("period") != "last_week":
             ng("GET /v1/home/summary: 確定前の example が weekly_result null ではない")
+        elif ((pending_value.get("lead") or {}).get("distance") or {}).get("leader") is not None:
+            ng("GET /v1/home/summary: 確定前の example の lead.distance.leader が null ではない")
         elif "none" not in (weekly_result_schema.get("enum") or []):
             ng("GET /v1/home/summary: WeeklyResult に none がない")
         elif "weekly_result" not in home_required:
