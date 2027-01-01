@@ -221,6 +221,29 @@ def run_checks():
     print(f"ケース{case_number}：DELETE /v1/account を受け付けた乱数キーだけで再送するとき、削除ジョブを返すことを確認する")
     case_number += 1
 
+    for rejected_status in ("400", "401"):
+        rejected_key = "req_c" + rejected_status + ("d" * 30)
+        rejected_status_code, _ = request(
+            "DELETE",
+            "/v1/account",
+            LIST_AUTH_HEADERS + [
+                f"Deletion-Request-Key: {rejected_key}",
+                f"Prefer: code={rejected_status}",
+            ],
+        )
+        assert rejected_status_code == int(rejected_status), (
+            f"DELETE /v1/account: Prefer {rejected_status} で {rejected_status_code} が返りました"
+        )
+        retry_rejected_status, retry_rejected_body = request(
+            "DELETE", "/v1/account", [f"Deletion-Request-Key: {rejected_key}"]
+        )
+        assert retry_rejected_status == HTTP_UNAUTHORIZED, (
+            f"DELETE /v1/account: {rejected_status} で拒否したキーの再送が {retry_rejected_status} になりました"
+        )
+        assert json.loads(retry_rejected_body) == unauthorized
+        print(f"ケース{case_number}：DELETE /v1/account を {rejected_status} で拒否した未登録キーだけで再送するとき、401 を返すことを確認する")
+        case_number += 1
+
     missing_key_status, missing_key_body = request("DELETE", "/v1/account", LIST_AUTH_HEADERS)
     assert missing_key_status == 400, f"DELETE /v1/account: 再試行キーなしで {missing_key_status} が返りました"
     assert json.loads(missing_key_body) == {

@@ -176,11 +176,6 @@ class MockHandler(BaseHTTPRequestHandler):
         if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
 
-        if operation.get("operationId") == "deleteAccount" and "Authorization" in self.headers:
-            request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
-            with ACCEPTED_DELETION_REQUEST_KEYS_LOCK:
-                ACCEPTED_DELETION_REQUEST_KEYS.add(request_key)
-
         prefer = self.headers.get("Prefer", "")
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
         if not match:
@@ -188,6 +183,7 @@ class MockHandler(BaseHTTPRequestHandler):
             if period_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, period_error)
             code, example = success_response(operation)
+            self.remember_accepted_deletion_key(operation, int(code), example)
             return self.send_json(int(code), period_example(operation, self.path, example))
 
         code = match.group(1)
@@ -199,7 +195,9 @@ class MockHandler(BaseHTTPRequestHandler):
             )
         example_match = re.search(r"(?:^|,)\s*example\s*=\s*([^,\s]*)", prefer)
         if not example_match:
-            return self.send_json(int(code), response_example(response))
+            example = response_example(response)
+            self.remember_accepted_deletion_key(operation, int(code), example)
+            return self.send_json(int(code), example)
         example_name = example_match.group(1)
         content = (resolve_response(response).get("content") or {}).get("application/json") or {}
         map_examples = content.get("examples") or {}
@@ -208,7 +206,23 @@ class MockHandler(BaseHTTPRequestHandler):
                 HTTP_BAD_REQUEST,
                 {"code": "INVALID_REQUEST", "message": f"このAPIの {code} には {example_name} の例が定義されていません。"},
             )
-        return self.send_json(int(code), map_examples[example_name]["value"])
+        example = map_examples[example_name]["value"]
+        self.remember_accepted_deletion_key(operation, int(code), example)
+        return self.send_json(int(code), example)
+
+    def remember_accepted_deletion_key(self, operation, status: int, body):
+        if operation.get("operationId") != "deleteAccount" or "Authorization" not in self.headers:
+            return
+        keeps_job = status == 202 or (
+            status == 500 and isinstance(body, dict) and body.get("code") == "APPLE_REVOKE_FAILED"
+        )
+        if not keeps_job:
+            return
+        request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
+        if not deletion_secret_is_valid(request_key):
+            return
+        with ACCEPTED_DELETION_REQUEST_KEYS_LOCK:
+            ACCEPTED_DELETION_REQUEST_KEYS.add(request_key)
 
     do_GET = handle_api
     do_POST = handle_api
