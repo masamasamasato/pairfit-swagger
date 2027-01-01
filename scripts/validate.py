@@ -348,6 +348,12 @@ def main() -> int:
         ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
     elif "削除対象のキーは永続的に記録し" not in delete_description or "ObjectCreated" not in delete_description or "CloudFront キャッシュも無効化し直す" not in delete_description:
         ng("DELETE /v1/account: 後着写真を状態に関係なく再消去し、CloudFront も無効化し直す記述がない")
+    elif "記録したキーが S3 に残っていないかを確認する" not in delete_description or "到着済みの `ObjectCreated` だけを待って `completed` にしない" not in delete_description:
+        ng("DELETE /v1/account: completed の前に S3 の残存を確認する記述がない")
+    elif "存在確認のあとにオブジェクトが残っていれば、消し直しと再無効化が終わるまで `completed` にしない" not in delete_description:
+        ng("DELETE /v1/account: 存在確認後に残った写真を消してから completed にする記述がない")
+    elif "`completed` は、記録したキーが S3 に残っていないことを確認したあとに返す" not in get_description:
+        ng("GET /v1/account/deletion: completed を S3 の残存確認後に返す記述がない")
     else:
         ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
     revoke_example = (
