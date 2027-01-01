@@ -350,11 +350,11 @@ def main() -> int:
         ng("DELETE /v1/account: 双方の削除後に引き継ぎスポットを残さない記述がない")
     elif "`deletion_started` は false にする" not in delete_description:
         ng("DELETE /v1/account: 開始前の failed で deletion_started を false にする記述がない")
-    elif "この `failed` は削除開始前なので" not in delete_description:
+    elif "この `failed` は削除開始前なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否、データの消去は行わない" not in delete_description:
         ng("DELETE /v1/account: 開始前の failed では書き込み拒否を始めない記述がない")
     elif "`deletion_started` は true のままにする" not in delete_description:
         ng("DELETE /v1/account: 開始後の failed で deletion_started を true のままにする記述がない")
-    elif "この `failed` は削除開始後の中断なので" not in delete_description:
+    elif "この `failed` は削除開始後の中断なので、招待コードの無効化、本人データの書き込み拒否、発行済み PUT の拒否は維持する" not in delete_description:
         ng("DELETE /v1/account: 開始後の failed では書き込み拒否を維持する記述がない")
     elif "`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない" not in get_description:
         ng("GET /v1/account/deletion: 開始前の failed を deletion_started で見分ける記述がない")
@@ -366,6 +366,8 @@ def main() -> int:
         ng("GET /v1/account/deletion: 7 日を過ぎた receipt に ACCOUNT_DELETED を返す記述がない")
     elif "一度受け付けた receipt の照合情報は破棄しない" not in get_description:
         ng("GET /v1/account/deletion: receipt の照合情報を破棄しない記述がない")
+    elif "保持上限は設けない" not in get_description:
+        ng("GET /v1/account/deletion: receipt の照合情報に保持上限を設けない記述がない")
     elif "破棄して未登録の receipt と同じ 401 `UNAUTHORIZED` にしない" not in get_description:
         ng("GET /v1/account/deletion: 期限切れ receipt を UNAUTHORIZED にしない記述がない")
     elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
