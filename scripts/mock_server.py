@@ -155,6 +155,14 @@ class MockHandler(BaseHTTPRequestHandler):
         if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
 
+        if operation.get("operationId") == "deleteAccount":
+            request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
+            if not request_key:
+                return self.send_json(
+                    HTTP_BAD_REQUEST,
+                    {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"},
+                )
+
         prefer = self.headers.get("Prefer", "")
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
         if not match:

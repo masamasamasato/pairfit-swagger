@@ -244,6 +244,13 @@ def build(spec: dict) -> dict:
                 request_template,
                 {"400": period_error} if period_error else None,
             )
+            if operation.get("operationId") == "getAccountDeletion":
+                success = operation["responses"][code]
+                headers = success.setdefault("headers", {})
+                headers.setdefault("Cache-Control", {"schema": {"type": "string"}})
+                operation["x-amazon-apigateway-integration"]["responses"]["default"]["responseParameters"][
+                    "method.response.header.Cache-Control"
+                ] = "'no-store'"
         path_item["options"] = options_method(path_item)
     return mock
 

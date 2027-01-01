@@ -90,7 +90,10 @@ def run_checks():
                 continue
             case_number += 1
             code, _ = success_response(operation)
-            actual = check_response(spec, method, path, operation["responses"][code], code, LIST_AUTH_HEADERS)
+            request_headers = list(LIST_AUTH_HEADERS)
+            if operation.get("operationId") == "deleteAccount":
+                request_headers.append("Deletion-Request-Key: req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e")
+            actual = check_response(spec, method, path, operation["responses"][code], code, request_headers)
 
             integration = aws_spec["paths"][template][method]["x-amazon-apigateway-integration"]["responses"]["default"]
             assert integration["statusCode"] == code
@@ -109,7 +112,7 @@ def run_checks():
                 if error_code != code:
                     check_response(
                         spec, method, path, error_response, error_code,
-                        LIST_AUTH_HEADERS + [f"Prefer: code={error_code}"],
+                        request_headers + [f"Prefer: code={error_code}"],
                     )
             for error_status, error_response in operation["responses"].items():
                 if not error_status.startswith(("4", "5")):
@@ -118,7 +121,7 @@ def run_checks():
                 for example_name, example in (content.get("examples") or {}).items():
                     status, body = request(
                         method, path,
-                        LIST_AUTH_HEADERS + [f"Prefer: code={error_status}, example={example_name}"],
+                        request_headers + [f"Prefer: code={error_status}, example={example_name}"],
                     )
                     case_name = f"ケース{case_number}：{method.upper()} {template} で {error_status} の {example_name} を指定するとき"
                     assert status == int(error_status), f"{case_name}、ステータス {status}、期待値 {error_status}"
@@ -138,7 +141,7 @@ def run_checks():
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
 
     receipt_status, receipt_body = request(
-        "GET", "/v1/account/deletion", ["Deletion-Receipt: rcpt_01J8ZK9A1B"]
+        "GET", "/v1/account/deletion", ["Deletion-Receipt: rcpt_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9"]
     )
     deletion_example = spec["paths"]["/v1/account/deletion"]["get"]["responses"]["200"]["content"]["application/json"]["example"]
     assert receipt_status == HTTP_OK, f"GET /v1/account/deletion: receipt だけで {receipt_status} が返りました"
@@ -148,12 +151,21 @@ def run_checks():
     case_number += 1
 
     retry_status, retry_body = request(
-        "DELETE", "/v1/account", ["Deletion-Request-Key: req_01J8ZK9A1B"]
+        "DELETE", "/v1/account", ["Deletion-Request-Key: req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"]
     )
     delete_example = spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]
     assert retry_status == 202, f"DELETE /v1/account: 再試行キーだけで {retry_status} が返りました"
     assert json.loads(retry_body) == delete_example, f"DELETE /v1/account: 再試行キーだけの JSON が example と異なります: {retry_body}"
     print(f"ケース{case_number}：DELETE /v1/account を再試行キーだけで呼ぶとき、削除ジョブを返すことを確認する")
+    case_number += 1
+
+    missing_key_status, missing_key_body = request("DELETE", "/v1/account", LIST_AUTH_HEADERS)
+    assert missing_key_status == 400, f"DELETE /v1/account: 再試行キーなしで {missing_key_status} が返りました"
+    assert json.loads(missing_key_body) == {
+        "code": "INVALID_REQUEST",
+        "message": "入力内容を確認してください。",
+    }, f"DELETE /v1/account: 再試行キーなしの JSON が異なります: {missing_key_body}"
+    print(f"ケース{case_number}：DELETE /v1/account を再試行キーなしで呼ぶとき、400 を返すことを確認する")
     case_number += 1
 
     home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
