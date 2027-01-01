@@ -348,8 +348,18 @@ def main() -> int:
         ng("DELETE /v1/account: パートナーも削除中なら引き継ぎスポットを作らない記述がない")
     elif "削除の完了後に引き継ぎスポットを残さない" not in delete_description:
         ng("DELETE /v1/account: 双方の削除後に引き継ぎスポットを残さない記述がない")
-    elif "deletion_started" not in delete_description or "deletion_started" not in get_description:
-        ng("アカウント削除: 開始前と開始後の failed を deletion_started で見分ける記述がない")
+    elif "`deletion_started` は false にする" not in delete_description:
+        ng("DELETE /v1/account: 開始前の failed で deletion_started を false にする記述がない")
+    elif "この `failed` は削除開始前なので" not in delete_description:
+        ng("DELETE /v1/account: 開始前の failed では書き込み拒否を始めない記述がない")
+    elif "`deletion_started` は true のままにする" not in delete_description:
+        ng("DELETE /v1/account: 開始後の failed で deletion_started を true のままにする記述がない")
+    elif "この `failed` は削除開始後の中断なので" not in delete_description:
+        ng("DELETE /v1/account: 開始後の failed では書き込み拒否を維持する記述がない")
+    elif "`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない" not in get_description:
+        ng("GET /v1/account/deletion: 開始前の failed を deletion_started で見分ける記述がない")
+    elif "`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し" not in get_description:
+        ng("GET /v1/account/deletion: 開始後の failed を deletion_started で見分ける記述がない")
     elif "`completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける" not in get_description:
         ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日まで受け付ける記述がない")
     elif "7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す" not in get_description:
