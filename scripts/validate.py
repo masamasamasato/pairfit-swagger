@@ -364,6 +364,10 @@ def main() -> int:
         ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日まで受け付ける記述がない")
     elif "7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す" not in get_description:
         ng("GET /v1/account/deletion: 7 日を過ぎた receipt に ACCOUNT_DELETED を返す記述がない")
+    elif "一度受け付けた receipt の照合情報は破棄しない" not in get_description:
+        ng("GET /v1/account/deletion: receipt の照合情報を破棄しない記述がない")
+    elif "破棄して未登録の receipt と同じ 401 `UNAUTHORIZED` にしない" not in get_description:
+        ng("GET /v1/account/deletion: 期限切れ receipt を UNAUTHORIZED にしない記述がない")
     elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
         ng("GET /v1/account/deletion: 期限切れ receipt の ACCOUNT_DELETED を削除完了として扱う記述がない")
     elif "削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない" not in get_description:

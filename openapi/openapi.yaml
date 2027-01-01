@@ -287,7 +287,7 @@ paths:
 
         `status` が `completed` のとき、または 7 日を過ぎた receipt による 401 `ACCOUNT_DELETED` のとき、クライアントは削除完了として扱う。`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す。削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない。`Deletion-Receipt` を持つ端末は、receipt 照会で `completed`、または完了後の期限切れによる 401 `ACCOUNT_DELETED` を確認するまで、照会と必要な再試行を続ける。形式不正と存在しない receipt の 401 `UNAUTHORIZED` は削除完了として扱わない。`failed` は再試行が必要。`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない。`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、`status` が `failed` で `deletion_started` が false を返す。この照会は Cognito 削除前なので JWT で行う。
 
-        `completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける。7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す。形式不正と存在しない receipt は、これまでどおり 401 `UNAUTHORIZED` を返し、期限切れとは区別する。
+        `completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける。7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す。形式不正と存在しない receipt は、これまでどおり 401 `UNAUTHORIZED` を返し、期限切れとは区別する。一度受け付けた receipt の照合情報は破棄しない。保持上限は設けない。破棄して未登録の receipt と同じ 401 `UNAUTHORIZED` にしない。`Deletion-Receipt` を持つ端末は、`completed` か、期限切れによる 401 `ACCOUNT_DELETED` を確認するまで照会を続ける。
 
         '
       security:
