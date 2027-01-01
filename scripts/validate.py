@@ -346,8 +346,10 @@ def main() -> int:
         ng("DELETE /v1/account: 残す側の参照変更と削除を原子的に同期する記述がない")
     elif "deletion_started" not in delete_description or "deletion_started" not in get_description:
         ng("アカウント削除: 開始前と開始後の failed を deletion_started で見分ける記述がない")
-    elif "7 日" not in get_description or "ACCOUNT_DELETED" not in get_description:
-        ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日とし、期限後は ACCOUNT_DELETED にする記述がない")
+    elif "`completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける" not in get_description:
+        ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日まで受け付ける記述がない")
+    elif "7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す" not in get_description:
+        ng("GET /v1/account/deletion: 7 日を過ぎた receipt に ACCOUNT_DELETED を返す記述がない")
     elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
         ng("GET /v1/account/deletion: 期限切れ receipt の ACCOUNT_DELETED を削除完了として扱う記述がない")
     elif "ACCOUNT_DELETED" not in spec["info"]["description"]:
