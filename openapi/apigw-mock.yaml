@@ -259,21 +259,27 @@ paths:
       - 認証・プロフィール
       operationId: deleteAccount
       summary: アカウント削除
-      description: 'データ管理の「アカウントを削除」に使う。プロフィール、体重、散歩、スポット、旅チャレンジ、ペア連携を削除する。
+      description: 'データ管理の「アカウントを削除」に使う。
 
-        成功時は 204 で本文を返さない。パートナー連携も解除する。
+        本人のプロフィール、体重記録、散歩、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
 
-        Sign in with Apple を使う場合は、アプリが取得した authorization code を `apple_authorization_code` で渡す。サーバーはその値で Apple のトークン取り消し（`https://appleid.apple.com/auth/revoke`）を呼ぶ。authorization code とトークンはログに出さない。本文は省略できる。
+        スポットに紐づく S3 の写真・動画も消す。レコードを消す前にオブジェクトキーを確保し、S3 の消去まで終わったときだけ成功とする。
+
+        Cognito のユーザーを削除し、発行済みセッションを無効化する。認証アカウントが残っているあいだは削除完了としない。
+
+        成功時は 204 で本文を返さない。
+
+        Sign in with Apple を使う場合は、任意ヘッダー `Apple-Authorization-Code` で authorization code を渡す。DELETE の本文は使わない。サーバーはまず `https://appleid.apple.com/auth/token` でコードをトークンに交換し、得た refresh token または access token で `https://appleid.apple.com/auth/revoke` を呼ぶ。authorization code とトークンはログに出さない。ヘッダーは省略できる。
 
         '
-      requestBody:
+      parameters:
+      - name: Apple-Authorization-Code
+        in: header
         required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AccountDeleteInput'
-            example:
-              apple_authorization_code: null
+        schema:
+          type: string
+          nullable: true
+        description: Sign in with Apple の authorization code。未使用なら省略する。値はログに出さない。
       responses:
         '204':
           description: 削除成功（本文なし）
@@ -2993,14 +2999,6 @@ components:
           type: string
           nullable: true
           description: ペア ID（未連携なら null）
-    AccountDeleteInput:
-      type: object
-      description: アカウント削除の任意入力。Sign in with Apple を使うときだけ authorization code を渡す。値はログに出さない。
-      properties:
-        apple_authorization_code:
-          type: string
-          nullable: true
-          description: Sign in with Apple の authorization code。サーバーが Apple のトークン取り消しに使う。未使用なら省略または null。
     MeUpdate:
       type: object
       description: プロフィールの登録・更新内容。送った項目だけを更新する。
