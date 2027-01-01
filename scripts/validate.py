@@ -344,6 +344,10 @@ def main() -> int:
         ng("DELETE /v1/account: 複数の削除対象スポットを除いて写真を引き継ぐ記述がない")
     elif "この判定と削除は、残す側の参照変更と原子的に同期する" not in delete_description:
         ng("DELETE /v1/account: 残す側の参照変更と削除を原子的に同期する記述がない")
+    elif "パートナーの削除が始まっているとき、またはすでに終わっているときは、パートナー名義のスポットを作らない" not in delete_description:
+        ng("DELETE /v1/account: パートナーも削除中なら引き継ぎスポットを作らない記述がない")
+    elif "削除の完了後に引き継ぎスポットを残さない" not in delete_description:
+        ng("DELETE /v1/account: 双方の削除後に引き継ぎスポットを残さない記述がない")
     elif "deletion_started" not in delete_description or "deletion_started" not in get_description:
         ng("アカウント削除: 開始前と開始後の failed を deletion_started で見分ける記述がない")
     elif "`completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける" not in get_description:
