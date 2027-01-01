@@ -1128,7 +1128,7 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
-        last_week は、定数 `WEEKLY_RESULT_CUTOFF` で定めた締めの時点で確定した距離を返す。週は日本時間（Asia/Tokyo）の月曜から日曜とし、対象週の判定はこのタイムゾーンで行う。締めの時刻は未確定のため、ここには書かない。締めの前に last_week を要求したときは `weekly_result` を null にし、距離は確定前の値を返す。クライアントは null を未確定として扱い、勝敗を表示しない。`none` は締めのあとの勝敗なしであり、未確定とは区別する。締めのあと届いた前週分の歩数・距離は入れない。週の途中でペアになった場合、週の途中で解除した場合、相手がアカウント削除した場合は、その週の勝敗なし。勝敗なしは `weekly_result` を `none` にする。`tie` は同距離のときだけ使う。`week`、`month`、`start` では `weekly_result` を null にする。先週の距離は、同じ日の散歩距離と歩行距離の大きい方を日ごとに合計する。週の勝ち負け表示は、この期間の自分とパートナーの距離を使う。
+        last_week は、定数 `WEEKLY_RESULT_CUTOFF` で定めた締めの時点で確定した距離を返す。週は日本時間（Asia/Tokyo）の月曜から日曜とし、対象週の判定はこのタイムゾーンで行う。締めの時刻は未確定のため、ここには書かない。締めの前に last_week を要求したときは `weekly_result` を null にし、距離は確定前の値を返す。クライアントは null を未確定として扱い、勝敗を表示しない。`none` は締めのあとの勝敗なしであり、未確定とは区別する。ある週の月曜から日曜までの日付は、その翌週の月曜の締め時刻（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたら、歩行距離の登録と上書き、散歩の登録を受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら再送しない。受信時刻は保存しない。締めのあと届いた前週分の歩数・距離は入れない。先週の距離は、締めまでに受け付けた値だけで計算する。週の途中でペアになった場合、週の途中で解除した場合、相手がアカウント削除した場合は、その週の勝敗なし。勝敗なしは `weekly_result` を `none` にする。`tie` は同距離のときだけ使う。`week`、`month`、`start` では `weekly_result` を null にする。先週の距離は、同じ日の散歩距離と歩行距離の大きい方を日ごとに合計する。週の勝ち負け表示は、この期間の自分とパートナーの距離を使う。
 
         '
       parameters:
@@ -2078,6 +2078,8 @@ paths:
 
         散歩中に登録したスポットは spot_ids で紐づける。
 
+        `started_at` の日本時間の日付が属する週は、その翌週の月曜の締め時刻（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたら登録を受け付けない。締めの時刻は未確定のため、ここには書かない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その散歩を再送しない。
+
         '
       requestBody:
         required: true
@@ -2159,7 +2161,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          $ref: '#/components/responses/AccountDeletionInProgress'
+          $ref: '#/components/responses/WalkWriteConflict'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -3275,7 +3277,7 @@ components:
       name: period
       in: query
       required: false
-      description: ホーム集計の期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定距離。省略時は week。last_week の週は日本時間（Asia/Tokyo）の月曜から日曜。対象週と締めの判定はこのタイムゾーンで行う。締め時刻は定数 WEEKLY_RESULT_CUTOFF だけで持つ。締めの時刻は未確定のため、ここには書かない。締めの前は weekly_result を null にする。
+      description: ホーム集計の期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定距離。省略時は week。last_week の週は日本時間（Asia/Tokyo）の月曜から日曜。対象週と締めの判定はこのタイムゾーンで行う。締め時刻は定数 WEEKLY_RESULT_CUTOFF だけで持つ。締めの時刻は未確定のため、ここには書かない。締めの前は weekly_result を null にする。締めのあとでは、前週の日付の歩行距離と散歩を受け付けない。
       schema:
         type: string
         enum:
@@ -3395,6 +3397,33 @@ components:
           example:
             code: PROFILE_NOT_FOUND
             message: プロフィールがまだ登録されていません。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
+    WalkWriteConflict:
+      description: アカウント削除の処理中か、締めのあとで前週の散歩を受け付けない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            deletionInProgress:
+              summary: アカウント削除の処理中
+              value:
+                code: ACCOUNT_DELETION_IN_PROGRESS
+                message: アカウントを削除しています。しばらくしてから再度お試しください。
+            weeklyResultClosed:
+              summary: 締めのあとで前週の散歩を受け付けない
+              value:
+                code: WEEKLY_RESULT_CLOSED
+                message: 先週の距離は締めのあとでは登録も上書きもできません。
       headers:
         Access-Control-Allow-Origin:
           schema:

@@ -39,3 +39,13 @@ ARGUMENT_ERROR_CODE = 2
 HTTP_OK = 200
 # 週の勝敗を確定する時刻。月曜 0:00 か正午かは未確定のため、値は置かない。
 WEEKLY_RESULT_CUTOFF = None
+# 記録日の暦日を決める時間帯
+JAPAN_TIMEZONE = "Asia/Tokyo"
+# 週の勝敗の締め。時刻の文言は未確定のため、モックもこの値だけを見る
+WEEKLY_RESULT_CUTOFF_HOUR = 6
+# 週の勝敗の締めの分
+WEEKLY_RESULT_CUTOFF_MINUTE = 0
+# 1週間の日数（日）
+DAYS_PER_WEEK = 7
+# 競合のステータス
+HTTP_CONFLICT = 409
