@@ -341,20 +341,31 @@ def main() -> int:
         ng("GET /v1/home/summary: 勝敗なしの記述がない")
     elif "weekly_result" not in home_description or "`none`" not in home_description:
         ng("GET /v1/home/summary: 勝敗なしを weekly_result の none で返す記述がない")
-    elif "散歩と歩数の多いほう" not in home_description:
-        ng("GET /v1/home/summary: 先週の距離も散歩と歩数の多いほうを使う記述がない")
+    elif "同じ日の散歩距離と歩行距離の大きい方を日ごとに合計する" not in home_description:
+        ng("GET /v1/home/summary: 先週の距離を日ごとの大きい方の合計とする記述がない")
+    elif "Asia/Tokyo" not in home_description or "Asia/Tokyo" not in home_period_description:
+        ng("GET /v1/home/summary: last_week の判定タイムゾーンが書かれていない")
+    elif "締めの前に last_week を要求したときは `weekly_result` を null" not in home_description:
+        ng("GET /v1/home/summary: 締め前の未確定を weekly_result の null で返す記述がない")
     else:
         last_week_example = (home_content.get("x-period-examples") or {}).get("last_week") or {}
         last_week_value = last_week_example.get("value") if isinstance(last_week_example, dict) else None
         no_result_example = (home_content.get("x-period-examples") or {}).get("last_week_no_result") or {}
         no_result_value = no_result_example.get("value") if isinstance(no_result_example, dict) else None
+        pending_example = (home_content.get("x-period-examples") or {}).get("last_week_pending") or {}
+        pending_value = pending_example.get("value") if isinstance(pending_example, dict) else None
         weekly_result_schema = spec["components"]["schemas"].get("WeeklyResult") or {}
+        home_required = spec["components"]["schemas"].get("HomeSummary", {}).get("required") or []
         if not isinstance(last_week_value, dict) or last_week_value.get("weekly_result") not in {"me", "partner", "tie"}:
             ng("GET /v1/home/summary: last_week の example に勝敗がない")
         elif not isinstance(no_result_value, dict) or no_result_value.get("weekly_result") != "none":
             ng("GET /v1/home/summary: 勝敗なしの example が weekly_result none ではない")
+        elif not isinstance(pending_value, dict) or pending_value.get("weekly_result") is not None or pending_value.get("period") != "last_week":
+            ng("GET /v1/home/summary: 締め前の example が weekly_result null ではない")
         elif "none" not in (weekly_result_schema.get("enum") or []):
             ng("GET /v1/home/summary: WeeklyResult に none がない")
+        elif "weekly_result" not in home_required:
+            ng("GET /v1/home/summary: weekly_result が HomeSummary の必須項目ではない")
         else:
             ok("GET /v1/home/summary: 先週の確定条件が、締め時刻の定数と勝敗なしの場合を含めて書かれている")
 

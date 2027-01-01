@@ -343,6 +343,19 @@ def run_checks():
         print(f"ケース{case_number}：GET /v1/home/summary?period={period} のとき、期間と体型ステージが example と一致することを確認する")
         case_number += 1
 
+    for example_name in ("last_week_no_result", "last_week_pending"):
+        expected = home["x-period-examples"][example_name]["value"]
+        status, body = request(
+            "GET",
+            "/v1/home/summary?period=last_week",
+            LIST_AUTH_HEADERS + [f"Prefer: code=200, example={example_name}"],
+        )
+        assert status == 200, f"GET /v1/home/summary example={example_name}: ステータス {status}、本文 {body}"
+        actual = json.loads(body)
+        assert actual == expected, f"GET /v1/home/summary example={example_name}: JSONが example と異なります: {body}"
+        print(f"ケース{case_number}：GET /v1/home/summary で example={example_name} を指定するとき、その example を返すことを確認する")
+        case_number += 1
+
     invalid_home_period = spec["paths"]["/v1/home/summary"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
     invalid_weight_period = spec["paths"]["/v1/weights"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
     for path, invalid_period in (

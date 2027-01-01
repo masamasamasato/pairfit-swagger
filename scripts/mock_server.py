@@ -227,12 +227,16 @@ class MockHandler(BaseHTTPRequestHandler):
         example_name = example_match.group(1)
         content = (resolve_response(response).get("content") or {}).get("application/json") or {}
         map_examples = content.get("examples") or {}
-        if example_name not in map_examples:
+        period_examples = content.get("x-period-examples") or {}
+        chosen = map_examples.get(example_name)
+        if chosen is None:
+            chosen = period_examples.get(example_name)
+        if not isinstance(chosen, dict) or "value" not in chosen:
             return self.send_json(
                 HTTP_BAD_REQUEST,
                 {"code": "INVALID_REQUEST", "message": f"このAPIの {code} には {example_name} の例が定義されていません。"},
             )
-        example = map_examples[example_name]["value"]
+        example = chosen["value"]
         self.remember_accepted_deletion_key(operation, int(code), example)
         return self.send_json(int(code), example)
 
