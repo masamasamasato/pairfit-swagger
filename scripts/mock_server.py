@@ -175,7 +175,13 @@ class MockHandler(BaseHTTPRequestHandler):
             if not deletion_secret_is_valid(request_key):
                 return self.send_json(HTTP_BAD_REQUEST, INVALID_REQUEST)
 
-        if (self.headers.get("Authorization") or "").strip() == DELETED_ACCOUNT_TOKEN:
+        receipt_only_status = (
+            operation.get("operationId") == "getAccountDeletion" and "Deletion-Receipt" in self.headers
+        )
+        if (
+            not receipt_only_status
+            and (self.headers.get("Authorization") or "").strip() == DELETED_ACCOUNT_TOKEN
+        ):
             return self.send_json(HTTP_UNAUTHORIZED, ACCOUNT_DELETED)
 
         if not request_is_authorized(operation, self.headers):

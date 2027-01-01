@@ -285,7 +285,7 @@ paths:
 
         Cognito の削除前は JWT で照会できる。JWT での照会は、その利用者の唯一の削除ジョブを返す。ジョブがなければ 404 を返す。Cognito の削除後は JWT が使えないので、202 で返した `deletion_receipt` をヘッダー `Deletion-Receipt` で渡す。`Deletion-Receipt` があるときは receipt だけで判定し、JWT では補わない。形式が 32文字以上128文字以下の `A-Z` `a-z` `0-9` `_` `-` に合わない receipt と、どのジョブにも一致しない receipt は、JWT も receipt もないときと同じ 401 を返す。形式不正と存在しない receipt は、同じ 401 と同じ本文にし、区別できないようにする。receipt 照会では 404 を返さない。receipt とトークンはログに出さない。JWT も receipt もないときは 401 を返す。応答は `Cache-Control: no-store` とし、本文に receipt を含めない。
 
-        `status` が `completed` のときだけ、クライアントは削除完了として扱う。`failed` は再試行が必要。`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない。`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、`status` が `failed` で `deletion_started` が false を返す。この照会は Cognito 削除前なので JWT で行う。
+        `status` が `completed` のとき、削除済みアカウントの古い JWT による 401 `ACCOUNT_DELETED`、または 7 日を過ぎた receipt による 401 `ACCOUNT_DELETED` のとき、クライアントは削除完了として扱う。形式不正と存在しない receipt の 401 `UNAUTHORIZED` は削除完了として扱わない。`failed` は再試行が必要。`deletion_started` が false の `failed` は削除開始前で、書き込み拒否を始めない。`deletion_started` が true の `failed` は 202 のあと中断したもので、書き込み拒否と招待コードの無効化を維持し、同じ `Deletion-Request-Key` で再開する。Apple の取り消しに失敗して 500 を返したジョブは、`status` が `failed` で `deletion_started` が false を返す。この照会は Cognito 削除前なので JWT で行う。
 
         `completed` のあと、`Deletion-Receipt` での照会は 7 日まで受け付ける。7 日を過ぎた receipt は 401 `ACCOUNT_DELETED` を返す。形式不正と存在しない receipt は、これまでどおり 401 `UNAUTHORIZED` を返し、期限切れとは区別する。
 

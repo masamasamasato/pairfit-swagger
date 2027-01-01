@@ -348,6 +348,8 @@ def main() -> int:
         ng("アカウント削除: 開始前と開始後の failed を deletion_started で見分ける記述がない")
     elif "7 日" not in get_description or "ACCOUNT_DELETED" not in get_description:
         ng("GET /v1/account/deletion: completed 後の receipt 照会を 7 日とし、期限後は ACCOUNT_DELETED にする記述がない")
+    elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
+        ng("GET /v1/account/deletion: 期限切れ receipt の ACCOUNT_DELETED を削除完了として扱う記述がない")
     elif "ACCOUNT_DELETED" not in spec["info"]["description"]:
         ng("認証: 削除済みアカウントの古い JWT に ACCOUNT_DELETED を返す記述がない")
     elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
