@@ -397,7 +397,7 @@ def run_checks():
         print(f"ケース{case_number}：POST /v1/walks で前週の散歩を送るとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
     else:
         assert status == 201, f"POST /v1/walks: ステータス {status}、期待値 201、本文 {body}"
-        print(f"ケース{case_number}：POST /v1/walks で前週の散歩を送るとき、締めの前なら 201 を返すことを確認する")
+        print(f"ケース{case_number}：POST /v1/walks で前週の散歩を送るとき、最終確定の前なら 201 を返すことを確認する")
     case_number += 1
 
 
