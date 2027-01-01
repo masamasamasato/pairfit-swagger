@@ -253,6 +253,90 @@ paths:
               method.response.header.Access-Control-Allow-Origin: '''*'''
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,PUT,OPTIONS'''
+  /v1/account:
+    delete:
+      tags:
+      - 認証・プロフィール
+      operationId: deleteAccount
+      summary: アカウント削除
+      description: 'データ管理の「アカウントを削除」に使う。プロフィール、体重、散歩、スポット、旅チャレンジ、ペア連携を削除する。
+
+        成功時は 204 で本文を返さない。パートナー連携も解除する。
+
+        Sign in with Apple を使う場合は、アプリが取得した authorization code を `apple_authorization_code` で渡す。サーバーはその値で Apple のトークン取り消し（`https://appleid.apple.com/auth/revoke`）を呼ぶ。authorization code とトークンはログに出さない。本文は省略できる。
+
+        '
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeleteInput'
+            example:
+              apple_authorization_code: null
+      responses:
+        '204':
+          description: 削除成功（本文なし）
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      x-amazon-apigateway-integration:
+        type: mock
+        passthroughBehavior: when_no_templates
+        requestTemplates:
+          application/json: '{"statusCode":204}'
+          application/x-www-form-urlencoded: '{"statusCode":204}'
+        responses:
+          default:
+            statusCode: '204'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
+    options:
+      tags:
+      - CORS
+      summary: CORS プリフライト
+      security: []
+      responses:
+        '204':
+          description: CORS プリフライト応答
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+      x-amazon-apigateway-integration:
+        type: mock
+        passthroughBehavior: when_no_templates
+        requestTemplates:
+          application/json: '{"statusCode":204}'
+          application/x-www-form-urlencoded: '{"statusCode":204}'
+        responses:
+          default:
+            statusCode: '204'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
   /v1/me/data:
     delete:
       tags:
@@ -2909,6 +2993,14 @@ components:
           type: string
           nullable: true
           description: ペア ID（未連携なら null）
+    AccountDeleteInput:
+      type: object
+      description: アカウント削除の任意入力。Sign in with Apple を使うときだけ authorization code を渡す。値はログに出さない。
+      properties:
+        apple_authorization_code:
+          type: string
+          nullable: true
+          description: Sign in with Apple の authorization code。サーバーが Apple のトークン取り消しに使う。未使用なら省略または null。
     MeUpdate:
       type: object
       description: プロフィールの登録・更新内容。送った項目だけを更新する。

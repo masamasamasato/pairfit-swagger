@@ -25,6 +25,7 @@ iOS アプリは、本実装ができるまでこのモック API のダミー�
 | 認証・プロフィール | `getMe` | プロフィール取得 | GET | `/v1/me` | S-00a 起動、S-05/S-06 プロフィール、S-07 データ管理 |
 | 認証・プロフィール | `updateMe` | プロフィール更新 | PUT | `/v1/me` | S-00c 初回登録、S-07 データ管理、S-08 居住エリア選択 |
 | 認証・プロフィール | `resetMyData` | 記録リセット | DELETE | `/v1/me/data` | S-07 データ管理（記録リセット） |
+| 認証・プロフィール | `deleteAccount` | アカウント削除 | DELETE | `/v1/account` | S-07 データ管理（アカウント削除） |
 | ペア連携 | `getPair` | ペア情報取得 | GET | `/v1/pair` | S-06 プロフィール（展開） |
 | ペア連携 | `createPairInvite` | 招待コード発行 | POST | `/v1/pair/invite` | S-06 プロフィール（展開） |
 | ペア連携 | `joinPair` | 招待コードによるペア連携 | POST | `/v1/pair/join` | S-00b 初回利用、S-06 プロフィール（展開） |
@@ -94,7 +95,7 @@ curl -i http://localhost:4010/v1/me -H 'Authorization: Bearer mock-token' -H 'Pr
 npm run test:mock
 ```
 
-`npm run test:mock` はサーバーを起動して全22 APIを検証し、終了時に停止する。実行前に、手動で起動したサーバーは止めておく。
+`npm run test:mock` はサーバーを起動して全23 APIを検証し、終了時に停止する。実行前に、手動で起動したサーバーは止めておく。
 
 </details>
 
