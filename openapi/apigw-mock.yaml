@@ -275,7 +275,7 @@ paths:
 
         削除を始めたら、本人が発行した未使用の招待コードを無効化する。招待コードの検証と連携の確定は、この無効化と同期する。無効化より前に受け付けた `POST /v1/pair/join` は、完了するか拒否されるまで待ち、そのあとでペアを解除する。無効化のあと、そのコードでの `POST /v1/pair/join` は 400 `INVALID_INVITE_CODE` を返す。解除のあとで連携を確定しない。削除の再試行以外の本人データの書き込みも拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。削除対象の本人スポットと、同じ写真キーを参照する残す側スポットへのパートナーの更新と削除も、写真の引き継ぎとスポット削除が終わるまで同じ 409 で拒否する。受付済みの書き込みが終わってから最終消去する。
 
-        写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。削除開始時に、S3 のバケットポリシーで削除対象キーへの PUT を拒否する。発行済みの署名付き PUT URL からの PUT も、このバケットポリシーで拒否する。削除対象のキーは永続的に記録し、ジョブの `status` が `pending`、`failed`、`completed` のどれでも残す。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。S3 の最終消去のあと、CloudFront の無効化や Cognito の削除を待つ `pending` のあいだも、`completed` のあとも、記録したキーへの作成イベント `ObjectCreated` で写真を検知したら消し直し、そのキーの CloudFront キャッシュも無効化し直す。この再消去と再無効化は、ジョブの状態に関係なく行い、完了判定と同期する。`ObjectCreated` の処理が失敗したら再試行する。再試行しても失敗したイベントは DLQ へ送る。記録したキーは定期的に見直し、S3 に残っていれば消し直し、そのキーの CloudFront キャッシュも無効化し直す。署名付き URL の期限前に S3 が受け付けた PUT は、期限のあとにも完了し得る。サーバーは送信中の PUT の終了を直接は確認できない。記録したキーごとに、最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない。900 秒は、期限前に受け付けた PUT が完了するための待ちである。この待ちと、削除開始から 1800 秒の待ちの、遅い方を過ぎるまで `completed` にしない。`completed` にする前に、記録したキーが S3 に残っていないかを確認する。`ObjectCreated` の配送が遅れても、S3 にオブジェクトがあればこの確認で見つけて消し、そのキーの CloudFront キャッシュも無効化し直す。残っていないことを確認できるまで `completed` にしない。到着済みの `ObjectCreated` だけを待って `completed` にしない。存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない。
+        写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。削除開始時に、S3 のバケットポリシーで削除対象キーへの PUT を拒否する。発行済みの署名付き PUT URL からの PUT も、このバケットポリシーで拒否する。写真キーはアップロードした利用者の Cognito `sub` を含む接頭辞にし、拒否はその接頭辞への PUT を1つの条件で行う。キーを1件ずつ列挙しない。バケットポリシーの更新は直列化し、同時の削除ジョブが互いの拒否設定を上書きしない。拒否設定は、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうを過ぎ、記録したキーの S3 存在確認と CloudFront の無効化が終わったあとに外す。削除対象のキーは永続的に記録し、ジョブの `status` が `pending`、`failed`、`completed` のどれでも残す。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。S3 の最終消去のあと、CloudFront の無効化や Cognito の削除を待つ `pending` のあいだも、`completed` のあとも、記録したキーへの作成イベント `ObjectCreated` で写真を検知したら消し直し、そのキーの CloudFront キャッシュも無効化し直す。この再消去と再無効化は、ジョブの状態に関係なく行い、完了判定と同期する。`ObjectCreated` の処理が失敗したら再試行する。再試行しても失敗したイベントは DLQ へ送る。記録したキーは定期的に見直し、S3 に残っていれば消し直し、そのキーの CloudFront キャッシュも無効化し直す。再消去の前に、CloudFront の無効化が未完了であることを永続化する。S3 の再消去が成功し、無効化だけが失敗したときも、S3 にオブジェクトがあるかに関係なく、無効化が終わるまで再試行する。定期見直しでも、無効化が未完了のキーは S3 の有無に関係なく無効化し直す。署名付き URL の期限前に S3 が受け付けた PUT は、期限のあとにも完了し得る。サーバーは送信中の PUT の終了を直接は確認できない。記録したキーごとに、最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない。900 秒は、期限前に受け付けた PUT が完了するための待ちである。この待ちと、削除開始から 1800 秒の待ちの、遅い方を過ぎるまで `completed` にしない。`completed` にする前に、記録したキーが S3 に残っていないかを確認する。`ObjectCreated` の配送が遅れても、S3 にオブジェクトがあればこの確認で見つけて消し、そのキーの CloudFront キャッシュも無効化し直す。残っていないことを確認できるまで `completed` にしない。到着済みの `ObjectCreated` だけを待って `completed` にしない。存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない。
 
         Cognito のユーザー削除とセッション無効化は最後に行う。ジョブの完了は、S3 の最終消去、記録したキーの S3 存在確認でオブジェクトが残っていないこと、そのあとの CloudFront キャッシュ無効化、レコード、必要な Apple の取り消し、Cognito の削除がすべて終わったときだけ `completed` とする。`completed` の直前に届いた `ObjectCreated` の再消去と再無効化も、完了の条件に含める。存在確認のあとにオブジェクトが残っていれば、消し直しと再無効化が終わるまで `completed` にしない。
 
@@ -1847,7 +1847,7 @@ paths:
                   distance_m: 2460
                   duration_sec: 1920
                   spot_count: 1
-                  thumbnail_url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                  thumbnail_url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
                 - walk_id: walk_01J8ZL9X8Y
                   title: 隅田川テラス夕暮れ散歩
                   started_at: '2026-12-15T16:30:00+09:00'
@@ -1892,7 +1892,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"walks":[{"walk_id":"walk_01J8ZM1A2B","title":"皇居外苑〜丸の内","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:12:00+09:00","distance_m":2460,"duration_sec":1920,"spot_count":1,"thumbnail_url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"walk_id":"walk_01J8ZL9X8Y","title":"隅田川テラス夕暮れ散歩","started_at":"2026-12-15T16:30:00+09:00","ended_at":"2026-12-15T17:11:00+09:00","distance_m":3180,"duration_sec":2460,"spot_count":0,"thumbnail_url":null},{"walk_id":"walk_01J8ZK8W7V","title":"代々木公園おさんぽ","started_at":"2026-12-07T10:05:00+09:00","ended_at":"2026-12-07T10:29:00+09:00","distance_m":1820,"duration_sec":1440,"spot_count":0,"thumbnail_url":null}]}'
+              application/json: '{"walks":[{"walk_id":"walk_01J8ZM1A2B","title":"皇居外苑〜丸の内","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:12:00+09:00","distance_m":2460,"duration_sec":1920,"spot_count":1,"thumbnail_url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"walk_id":"walk_01J8ZL9X8Y","title":"隅田川テラス夕暮れ散歩","started_at":"2026-12-15T16:30:00+09:00","ended_at":"2026-12-15T17:11:00+09:00","distance_m":3180,"duration_sec":2460,"spot_count":0,"thumbnail_url":null},{"walk_id":"walk_01J8ZK8W7V","title":"代々木公園おさんぽ","started_at":"2026-12-07T10:05:00+09:00","ended_at":"2026-12-07T10:29:00+09:00","distance_m":1820,"duration_sec":1440,"spot_count":0,"thumbnail_url":null}]}'
     post:
       tags:
       - 散歩セッション
@@ -1967,9 +1967,9 @@ paths:
                   walk_id: walk_01J8ZM1A2B
                   created_at: '2026-12-27T06:58:00+09:00'
                   media:
-                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                  - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
                     media_type: photo
-                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                    url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -2002,7 +2002,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
+              application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
     options:
       tags:
       - CORS
@@ -2080,9 +2080,9 @@ paths:
                   walk_id: walk_01J8ZM1A2B
                   created_at: '2026-12-27T06:58:00+09:00'
                   media:
-                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                  - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
                     media_type: photo
-                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                    url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -2115,7 +2115,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
+              application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
     delete:
       tags:
       - 散歩セッション
@@ -2225,12 +2225,12 @@ paths:
                   walk_id: walk_01J8ZM1A2B
                   created_at: '2026-12-27T06:58:00+09:00'
                   media:
-                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                  - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
                     media_type: photo
-                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
-                  - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
+                    url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                  - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
                     media_type: photo
-                    url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                    url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
                 - spot_id: spot_01J8ZL3E4F
                   name: 隅田川の桜並木
                   lat: 35.7101
@@ -2268,7 +2268,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]},{"spot_id":"spot_01J8ZL3E4F","name":"隅田川の桜並木","lat":35.7101,"lng":139.8015,"memo":"春にふたりでお花見したい場所。","created_by_user_id":"usr_01J8ZK4P7B","walk_id":"walk_01J8ZL9X8Y","created_at":"2026-12-15T16:52:00+09:00","media":[]}]}'
+              application/json: '{"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]},{"spot_id":"spot_01J8ZL3E4F","name":"隅田川の桜並木","lat":35.7101,"lng":139.8015,"memo":"春にふたりでお花見したい場所。","created_by_user_id":"usr_01J8ZK4P7B","walk_id":"walk_01J8ZL9X8Y","created_at":"2026-12-15T16:52:00+09:00","media":[]}]}'
     post:
       tags:
       - スポット・メディア
@@ -2292,7 +2292,7 @@ paths:
               memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
               walk_id: walk_01J8ZM1A2B
               photo_s3_keys:
-              - spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+              - spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
       responses:
         '201':
           description: 登録成功
@@ -2310,9 +2310,9 @@ paths:
                 walk_id: walk_01J8ZM1A2B
                 created_at: '2026-12-27T06:58:00+09:00'
                 media:
-                - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
                   media_type: photo
-                  url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                  url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -2370,7 +2370,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
+              application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
     options:
       tags:
       - CORS
@@ -2425,8 +2425,8 @@ paths:
               name: 川沿いのベンチ
               memo: 夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。
               photo_s3_keys:
-              - spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
-              - spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
+              - spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+              - spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
       responses:
         '200':
           description: 更新成功
@@ -2444,12 +2444,12 @@ paths:
                 walk_id: walk_01J8ZM1A2B
                 created_at: '2026-12-27T06:58:00+09:00'
                 media:
-                - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
+                - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg
                   media_type: photo
-                  url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
-                - s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
+                  url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                - s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg
                   media_type: photo
-                  url: https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
+                  url: https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE
           headers:
             Access-Control-Allow-Origin:
               schema:
@@ -2509,7 +2509,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
+              application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
     delete:
       tags:
       - スポット・メディア
@@ -2597,7 +2597,7 @@ paths:
 
         iPhone は返ってきた upload_url へ method: PUT と headers を付けてファイルを直接アップロードし、s3_key を POST /v1/spots または PATCH /v1/spots/{spot_id} に渡す。
 
-        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。`expires_in_sec` は常に 900 を返す。アカウント削除の開始後は、その利用者へ新しい URL を発行せず、409 `ACCOUNT_DELETION_IN_PROGRESS` を返す。削除開始後は、発行済みの URL からの PUT も S3 のバケットポリシーで拒否する。
+        発行した s3_key は、スポットへ登録する前から本人に紐づけて記録する。スポット登録が失敗または中断しても、アカウント削除でこのキーを消せるようにする。`expires_in_sec` は常に 900 を返す。アカウント削除の開始後は、その利用者へ新しい URL を発行せず、409 `ACCOUNT_DELETION_IN_PROGRESS` を返す。発行する `s3_key` は、アップロードする利用者の Cognito `sub` を含む接頭辞にする。削除開始後は、発行済みの URL からの PUT も、その接頭辞への PUT をバケットポリシーで拒否する。
 
         '
       requestBody:
@@ -2618,11 +2618,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/PresignedUpload'
               example:
-                upload_url: https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE
+                upload_url: https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE
                 method: PUT
                 headers:
                   Content-Type: image/jpeg
-                s3_key: spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg
+                s3_key: spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg
                 expires_in_sec: 900
           headers:
             Access-Control-Allow-Origin:
@@ -2681,7 +2681,7 @@ paths:
               method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
-              application/json: '{"upload_url":"https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE","method":"PUT","headers":{"Content-Type":"image/jpeg"},"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg","expires_in_sec":900}'
+              application/json: '{"upload_url":"https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE","method":"PUT","headers":{"Content-Type":"image/jpeg"},"s3_key":"spots/users/cognito-sub-example/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg","expires_in_sec":900}'
     options:
       tags:
       - CORS
@@ -3958,6 +3958,7 @@ components:
           description: アップロード時に付けるヘッダ
         s3_key:
           type: string
+          description: アップロードする利用者の Cognito sub を含む写真キー
         expires_in_sec:
           type: integer
           enum:

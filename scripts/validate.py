@@ -412,8 +412,12 @@ def main() -> int:
         ng("DELETE /v1/account: 進行中の PUT 待ちの終わりを書いて completed にしない記述がない")
     elif "発行済みの署名付き PUT URL からの PUT も、このバケットポリシーで拒否する" not in delete_description:
         ng("DELETE /v1/account: 発行済み URL からの PUT をバケットポリシーで拒否する記述がない")
+    elif "キーを1件ずつ列挙しない" not in delete_description or "バケットポリシーの更新は直列化し" not in delete_description or "拒否設定は、最後に発行した URL の期限から 900 秒後か" not in delete_description:
+        ng("DELETE /v1/account: バケットポリシーの上限、更新の直列化、拒否設定の回収条件がない")
     elif "再試行しても失敗したイベントは DLQ へ送る" not in delete_description or "記録したキーは定期的に見直し" not in delete_description:
         ng("DELETE /v1/account: ObjectCreated の再試行、DLQ、記録キーの定期見直しがない")
+    elif "無効化が未完了であることを永続化する" not in delete_description or "S3 にオブジェクトがあるかに関係なく、無効化が終わるまで再試行する" not in delete_description:
+        ng("DELETE /v1/account: 無効化の未完了を残し、S3 の有無に関係なく再試行する記述がない")
     elif "待ちのあいだに処理が止まったときも、ジョブの `status` を `failed` にし" not in delete_description or "同じキーでその待ちから再開する" not in delete_description:
         ng("DELETE /v1/account: 待ちのあいだに止まった処理を failed にして同じキーで再開する記述がない")
     elif spec["components"]["schemas"]["PresignedUpload"]["properties"]["expires_in_sec"].get("enum") != [900]:
