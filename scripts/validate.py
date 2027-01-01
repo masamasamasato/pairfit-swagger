@@ -360,6 +360,18 @@ def main() -> int:
         ng("認証: 期限切れでも署名を検証できた削除済み JWT に ACCOUNT_DELETED を返す記述がない")
     elif "削除済みの利用者 ID は `completed` から 7 日まで保持する" not in spec["info"]["description"]:
         ng("認証: 削除済みの利用者 ID を completed から 7 日保持する記述がない")
+    elif "通常の JWT 検証に成功した未削除の利用者は認証を通す" not in spec["info"]["description"]:
+        ng("認証: 未削除利用者の有効な JWT を通す記述がない")
+    elif "削除済みの利用者 ID を保持していないときは 401 `UNAUTHORIZED`" in spec["info"]["description"]:
+        ng("認証: 未削除利用者まで拒否する記述が残っている")
+    elif "通常の JWT 検証に成功した未削除の利用者は認証を通す" not in spec["components"]["responses"]["Unauthorized"]["description"]:
+        ng("認証: Unauthorized に未削除利用者を通す記述がない")
+    elif "削除済みの利用者 ID を保持していない" in spec["components"]["responses"]["Unauthorized"]["description"]:
+        ng("認証: Unauthorized に未削除利用者まで拒否する記述が残っている")
+    elif "通常の JWT 検証に成功した未削除の利用者は、この応答にしない" not in spec["paths"]["/v1/account/deletion"]["get"]["responses"]["401"]["description"]:
+        ng("GET /v1/account/deletion: 401 に未削除利用者を拒否しない記述がない")
+    elif "削除済みの利用者 ID を保持していない" in spec["paths"]["/v1/account/deletion"]["get"]["responses"]["401"]["description"]:
+        ng("GET /v1/account/deletion: 401 に未削除利用者まで拒否する記述が残っている")
     elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
         ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
     elif "削除対象のキーは永続的に記録し" not in delete_description or "ObjectCreated" not in delete_description or "CloudFront キャッシュも無効化し直す" not in delete_description:
