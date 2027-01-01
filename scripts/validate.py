@@ -359,8 +359,10 @@ def main() -> int:
         ng("GET /v1/home/summary: null のあいだ iOS がポップアップを出さない記述がない")
     elif "WEEKLY_RESULT_CLOSED" not in home_description or "再送しない" not in home_description:
         ng("GET /v1/home/summary: 確定後の拒否と iOS が再送しない記述がない")
-    elif "月曜に歩かず" not in home_description:
-        ng("GET /v1/home/summary: 月曜に距離が送られない人がいるペアは 12:00 に確定すると書かれていない")
+    elif "どちらかが送らなかった場合" not in home_description:
+        ng("GET /v1/home/summary: どちらかが送らなかった場合は 12:00 に確定すると書かれていない")
+    elif "月曜に歩かず" in home_description:
+        ng("GET /v1/home/summary: 12:00 の確定が、月曜に歩かなかった場合だけに狭まっている")
     elif "確定時に保存した先週の距離と勝敗だけを返す" not in home_description:
         ng("GET /v1/home/summary: last_week が確定時に保存した結果だけを返す記述がない")
     elif "記録をリセットしても" not in home_description or "散歩を削除しても" not in home_description:
