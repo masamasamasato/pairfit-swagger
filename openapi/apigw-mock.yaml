@@ -140,7 +140,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":77.3,"bmi":28.4,"body_stage":7,"pair_status":"paired","pair_id":"pair_01J8ZK5T2A"}'
@@ -218,7 +218,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"user_id":"usr_01J8ZK3M9Q","profile_registered":true,"name":"まさと","gender":"male","height_cm":165,"color_code":"\u00233A668C","area":"東京都","target_weight_kg":58.0,"current_weight_kg":77.3,"bmi":28.4,"body_stage":7,"pair_status":"none","pair_id":null}'
@@ -251,7 +251,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,PUT,OPTIONS'''
   /v1/account:
     delete:
@@ -310,7 +310,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -341,7 +341,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
   /v1/me/data:
     delete:
@@ -394,7 +394,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"reset":true,"deleted_weight_logs":42,"deleted_walk_sessions":18,"travel_challenges_reset":true,"reset_at":"2026-12-28T17:00:00+09:00"}'
@@ -427,7 +427,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
   /v1/pair:
     get:
@@ -483,7 +483,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"pair_status":"paired","pair_id":"pair_01J8ZK5T2A","created_at":"2026-11-01T20:15:00+09:00","partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","area":"神奈川県","body_stage":7}}'
@@ -551,7 +551,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"pair_status":"none"}'
@@ -584,7 +584,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,DELETE,OPTIONS'''
   /v1/pair/invite:
     post:
@@ -667,7 +667,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"invite_code":"PF-7K2M9Q","pair_id":"pair_01J8ZK5T2A","expires_at":"2027-01-04T17:00:00+09:00"}'
@@ -700,7 +700,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''POST,OPTIONS'''
   /v1/pair/join:
     post:
@@ -821,7 +821,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"pair_status":"paired","pair_id":"pair_01J8ZK5T2A","created_at":"2026-12-28T17:05:00+09:00","partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","area":"神奈川県","body_stage":7}}'
@@ -854,7 +854,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''POST,OPTIONS'''
   /v1/home/summary:
     get:
@@ -1149,7 +1149,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '#set($period = $input.params(''period''))
@@ -1174,7 +1174,7 @@ paths:
             selectionPattern: '400'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"code":"INVALID_PERIOD","message":"period は week、month、start のいずれかを指定してください。"}'
@@ -1207,7 +1207,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/Period'
@@ -1316,7 +1316,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"period":"month","latest_weight_kg":77.3,"change_kg":-1.4,"target_weight_kg":58.0,"records":[{"recorded_date":"2026-12-27","weight_kg":77.3,"updated_at":"2026-12-27T07:10:00+09:00"},{"recorded_date":"2026-12-20","weight_kg":77.6,"updated_at":"2026-12-20T07:05:00+09:00"},{"recorded_date":"2026-12-13","weight_kg":78.1,"updated_at":"2026-12-13T07:02:00+09:00"},{"recorded_date":"2026-12-06","weight_kg":78.4,"updated_at":"2026-12-06T07:15:00+09:00"},{"recorded_date":"2026-11-29","weight_kg":78.7,"updated_at":"2026-11-29T07:08:00+09:00"}]}'
@@ -1325,7 +1325,7 @@ paths:
             selectionPattern: '400'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"code":"INVALID_PERIOD","message":"period は week、month、start のいずれかを指定してください。"}'
@@ -1407,7 +1407,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"recorded_date":"2026-12-27","weight_kg":77.3,"updated_at":"2026-12-27T07:10:00+09:00"}'
@@ -1440,7 +1440,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/Period'
@@ -1509,7 +1509,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -1540,7 +1540,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''DELETE,OPTIONS'''
       parameters:
       - name: recorded_date
@@ -1623,7 +1623,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"walks":[{"walk_id":"walk_01J8ZM1A2B","title":"皇居外苑〜丸の内","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:12:00+09:00","distance_m":2460,"duration_sec":1920,"spot_count":1,"thumbnail_url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"walk_id":"walk_01J8ZL9X8Y","title":"隅田川テラス夕暮れ散歩","started_at":"2026-12-15T16:30:00+09:00","ended_at":"2026-12-15T17:11:00+09:00","distance_m":3180,"duration_sec":2460,"spot_count":0,"thumbnail_url":null},{"walk_id":"walk_01J8ZK8W7V","title":"代々木公園おさんぽ","started_at":"2026-12-07T10:05:00+09:00","ended_at":"2026-12-07T10:29:00+09:00","distance_m":1820,"duration_sec":1440,"spot_count":0,"thumbnail_url":null}]}'
@@ -1731,7 +1731,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
@@ -1764,7 +1764,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,OPTIONS'''
   /v1/walks/{walk_id}:
     get:
@@ -1844,7 +1844,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"walk_id":"walk_01J8ZM1A2B","title":"丸の内の散歩","started_at":"2026-12-27T06:40:00+09:00","ended_at":"2026-12-27T07:03:00+09:00","distance_m":1890,"duration_sec":1380,"average_pace_sec_per_km":730,"spot_count":1,"route_geojson":{"type":"LineString","coordinates":[[139.7671,35.6812],[139.7655,35.6798],[139.7632,35.6781],[139.7618,35.6765]]},"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}]}'
@@ -1888,7 +1888,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -1919,7 +1919,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,DELETE,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/WalkId'
@@ -1995,7 +1995,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"spots":[{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]},{"spot_id":"spot_01J8ZL3E4F","name":"隅田川の桜並木","lat":35.7101,"lng":139.8015,"memo":"春にふたりでお花見したい場所。","created_by_user_id":"usr_01J8ZK4P7B","walk_id":"walk_01J8ZL9X8Y","created_at":"2026-12-15T16:52:00+09:00","media":[]}]}'
@@ -2066,7 +2066,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
@@ -2099,7 +2099,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,OPTIONS'''
   /v1/spots/{spot_id}:
     patch:
@@ -2178,7 +2178,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"spot_id":"spot_01J8ZM2C3D","name":"川沿いのベンチ","lat":35.6798,"lng":139.7655,"memo":"夕焼けがきれいに見えた川沿いのベンチ。今度コーヒー持ってまた来たい。","created_by_user_id":"usr_01J8ZK3M9Q","walk_id":"walk_01J8ZM1A2B","created_at":"2026-12-27T06:58:00+09:00","media":[{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_01.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"},{"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg","media_type":"photo","url":"https://d1234pairfit.cloudfront.net/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_02.jpg?Expires=1798531200&Signature=EXAMPLE&Key-Pair-Id=KEXAMPLE"}]}'
@@ -2222,7 +2222,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
     options:
       tags:
@@ -2253,7 +2253,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''PATCH,DELETE,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/SpotId'
@@ -2344,7 +2344,7 @@ paths:
             statusCode: '201'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"upload_url":"https://pairfit-media-dev.s3.ap-northeast-1.amazonaws.com/spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=EXAMPLE","method":"PUT","headers":{"Content-Type":"image/jpeg"},"s3_key":"spots/pair_01J8ZK5T2A/spot_01J8ZM2C3D/photo_03.jpg","expires_in_sec":900}'
@@ -2377,7 +2377,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''POST,OPTIONS'''
   /v1/travel-challenges:
     get:
@@ -2548,7 +2548,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"courses":[{"course_id":"kanto","course_name":"関東一周","status":"in_progress","displayed":true,"started_at":"2026-11-01T20:15:00+09:00","total_distance_km":520.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":18.4,"progress_rate":0.035,"current_position":{"lat":35.6586,"lng":139.7016}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":31.2,"progress_rate":0.06,"current_position":{"lat":35.6284,"lng":139.7387}},"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":true,"passed_by_partner":true},{"name":"横浜","distance_km":34.6,"passed_by_me":false,"passed_by_partner":false},{"name":"鎌倉","distance_km":56.0,"passed_by_me":false,"passed_by_partner":false},{"name":"箱根","distance_km":112.5,"passed_by_me":false,"passed_by_partner":false},{"name":"日光","distance_km":290.0,"passed_by_me":false,"passed_by_partner":false}]},{"course_id":"japan","course_name":"日本一周","status":"in_progress","displayed":false,"started_at":"2026-11-01T20:15:00+09:00","total_distance_km":7800.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":18.4,"progress_rate":0.002,"current_position":{"lat":35.6812,"lng":139.7671}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":31.2,"progress_rate":0.004,"current_position":{"lat":35.67,"lng":139.763}},"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":true,"passed_by_partner":true},{"name":"横浜","distance_km":34.6,"passed_by_me":false,"passed_by_partner":false}]},{"course_id":"world","course_name":"世界一周","status":"not_started","displayed":false,"started_at":null,"total_distance_km":40075.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":0.0,"progress_rate":0.0,"current_position":{"lat":35.6812,"lng":139.7671}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":0.0,"progress_rate":0.0,"current_position":{"lat":35.6812,"lng":139.7671}},"distance_diff_km":0.0,"next_checkpoint":{"name":"東京","remaining_km":0.0},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":false,"passed_by_partner":false}]}]}'
@@ -2581,7 +2581,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,OPTIONS'''
   /v1/travel-challenges/{course_id}/activate:
     put:
@@ -2697,7 +2697,7 @@ paths:
             statusCode: '200'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
             responseTemplates:
               application/json: '{"course_id":"japan","course_name":"日本一周","status":"in_progress","displayed":true,"started_at":"2026-11-01T20:15:00+09:00","total_distance_km":7800.0,"me":{"user_id":"usr_01J8ZK3M9Q","color_code":"\u00233A668C","total_distance_km":18.4,"progress_rate":0.002,"current_position":{"lat":35.6812,"lng":139.7671}},"partner":{"user_id":"usr_01J8ZK4P7B","color_code":"\u0023C25934","total_distance_km":31.2,"progress_rate":0.004,"current_position":{"lat":35.67,"lng":139.763}},"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2},"checkpoints":[{"name":"東京","distance_km":0.0,"passed_by_me":true,"passed_by_partner":true},{"name":"横浜","distance_km":34.6,"passed_by_me":false,"passed_by_partner":false}]}'
@@ -2730,7 +2730,7 @@ paths:
             statusCode: '204'
             responseParameters:
               method.response.header.Access-Control-Allow-Origin: '''*'''
-              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
               method.response.header.Access-Control-Allow-Methods: '''PUT,OPTIONS'''
       parameters:
       - name: course_id

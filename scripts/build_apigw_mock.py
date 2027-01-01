@@ -33,7 +33,7 @@ CORS_RESPONSE_HEADERS = {
 }
 CORS_INTEGRATION_PARAMS = {
     "method.response.header.Access-Control-Allow-Origin": "'*'",
-    "method.response.header.Access-Control-Allow-Headers": "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'",
+    "method.response.header.Access-Control-Allow-Headers": "'Content-Type,Authorization,Apple-Authorization-Code,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'",
     "method.response.header.Access-Control-Allow-Methods": "'GET,POST,PUT,PATCH,DELETE,OPTIONS'",
 }
 
