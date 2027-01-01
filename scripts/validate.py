@@ -434,6 +434,12 @@ def main() -> int:
     else:
         ok("DELETE /v1/account: APPLE_REVOKE_FAILED の example に receipt がない")
 
+    walking_distance = spec["components"]["schemas"]["WalkingDistanceInput"]["properties"]["distance_km"]
+    if walking_distance.get("multipleOf") != 0.1:
+        ng("PUT /v1/walking-distances/{recorded_date}: distance_km が 0.1km 単位ではない")
+    else:
+        ok("PUT /v1/walking-distances/{recorded_date}: distance_km は 0.1km 単位")
+
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
 

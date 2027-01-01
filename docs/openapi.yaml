@@ -2267,6 +2267,7 @@ components:
           type: number
           minimum: 0
           maximum: 200
+          multipleOf: 0.1
           description: その日の歩行距離（km）。0.1km 単位。
         source:
           type: string
@@ -2287,6 +2288,7 @@ components:
           format: date
         distance_km:
           type: number
+          multipleOf: 0.1
         source:
           type: string
           enum:
