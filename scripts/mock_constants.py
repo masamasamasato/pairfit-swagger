@@ -37,3 +37,5 @@ EXPECTED_API_COUNT = 24
 ARGUMENT_ERROR_CODE = 2
 # 成功ステータス
 HTTP_OK = 200
+# 週の勝敗を確定する時刻。月曜 0:00 か正午かは未確定のため、値は置かない。
+WEEKLY_RESULT_CUTOFF = None

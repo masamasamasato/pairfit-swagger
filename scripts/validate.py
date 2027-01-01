@@ -327,6 +327,22 @@ def main() -> int:
         ng(f"GET /v1/home/summary: 期間 example が week/month/start/last_week ではない {sorted(periods)}")
     else:
         ok("GET /v1/home/summary: week/month/start/last_week の example がある")
+    home_description = spec["paths"]["/v1/home/summary"]["get"].get("description") or ""
+    home_period_description = spec["components"]["parameters"]["HomePeriod"].get("description") or ""
+    if "WEEKLY_RESULT_CUTOFF" not in home_description or "WEEKLY_RESULT_CUTOFF" not in home_period_description:
+        ng("GET /v1/home/summary: 締め時刻が定数 WEEKLY_RESULT_CUTOFF で書かれていない")
+    elif "月曜 0" in home_description or "正午" in home_description or "月曜 0" in home_period_description or "正午" in home_period_description:
+        ng("GET /v1/home/summary: 締め時刻の文言が確定している")
+    elif "締めのあと届いた前週分の歩数・距離は入れない" not in home_description:
+        ng("GET /v1/home/summary: 締めのあと届いた前週分を入れない記述がない")
+    elif "週の途中でペアになった場合" not in home_description or "週の途中で解除した場合" not in home_description or "相手がアカウント削除した場合" not in home_description:
+        ng("GET /v1/home/summary: 週の途中のペア成立・解除・相手の削除で勝敗なしとする記述がない")
+    elif "その週の勝敗なし" not in home_description:
+        ng("GET /v1/home/summary: 勝敗なしの記述がない")
+    elif "散歩と歩数の多いほう" not in home_description:
+        ng("GET /v1/home/summary: 先週の距離も散歩と歩数の多いほうを使う記述がない")
+    else:
+        ok("GET /v1/home/summary: 先週の確定条件が、締め時刻の定数と勝敗なしの場合を含めて書かれている")
 
     print("[5b] アカウント削除の receipt と Apple 取り消し失敗")
     delete_description = spec["paths"]["/v1/account"]["delete"]["description"]
