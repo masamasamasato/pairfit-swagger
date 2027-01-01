@@ -59,6 +59,7 @@ npm run mock
 
 - ベースURL：`http://localhost:4010`（iOSシミュレータからは `http://localhost:4010/v1/...`）
 - 認証：`Authorization` ヘッダーに任意の値を付ける（例：`Authorization: Bearer mock-token`）。ヘッダーがなければ 401 を返す。
+- 削除済みの再現：`Authorization: Bearer deleted-account` を付けると 401 `ACCOUNT_DELETED` を返す。Bearer の大文字小文字は区別しない。`Deletion-Receipt` がある状態照会では receipt を優先し、削除済みトークンが一緒でも有効な receipt なら状態を返す。
 
 - iPhone 実機と Mac を同じ Wi-Fi につなぎ、`npm run mock -- --host 0.0.0.0` で起動する。
 - アプリの接続先には、起動時に表示される「iPhoneからの接続先（候補）」のいずれかを指定する。

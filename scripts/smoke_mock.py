@@ -142,7 +142,7 @@ def run_checks():
                     }
                 else:
                     assert no_auth_status == HTTP_UNAUTHORIZED, f"{method} {path}: 認証なしで {no_auth_status} が返りました"
-                    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+                    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["unauthorized"]["value"]
                     assert json.loads(no_auth_body) == unauthorized
             print(f"ケース{case_number}：{method.upper()} {template} のとき、OpenAPIと一致するレスポンスであることを確認する")
     assert case_number == EXPECTED_API_COUNT, f"API数が {case_number} 件です（期待値 {EXPECTED_API_COUNT}）"
@@ -157,7 +157,7 @@ def run_checks():
     print(f"ケース{case_number}：GET /v1/account/deletion を receipt だけで呼ぶとき、状態を返すことを確認する")
     case_number += 1
 
-    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
+    unauthorized = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["examples"]["unauthorized"]["value"]
     unknown_receipt = "rcpt_" + ("a" * 32)
     for label, receipt in (
         ("形式不正", "x"),

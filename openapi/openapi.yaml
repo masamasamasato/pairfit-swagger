@@ -1731,9 +1731,17 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-          example:
-            code: UNAUTHORIZED
-            message: 認証情報がありません。再度ログインしてください。
+          examples:
+            unauthorized:
+              summary: JWT がない、署名を検証できない、または通常の期限切れ
+              value:
+                code: UNAUTHORIZED
+                message: 認証情報がありません。再度ログインしてください。
+            accountDeleted:
+              summary: 削除済みアカウントの古い JWT
+              value:
+                code: ACCOUNT_DELETED
+                message: このアカウントは削除されています。
     AccountDeleted:
       description: 削除済みアカウントの古い JWT、または completed から 7 日を過ぎた receipt
       content:
