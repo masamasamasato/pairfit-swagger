@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -69,6 +70,8 @@ KNOWN_DELETION_RECEIPT = (
     spec["paths"]["/v1/account"]["delete"]["responses"]["202"]["content"]["application/json"]["example"]["deletion_receipt"]
 )
 KNOWN_DELETION_REQUEST_KEY = "req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"
+ACCEPTED_DELETION_REQUEST_KEYS = {KNOWN_DELETION_REQUEST_KEY}
+ACCEPTED_DELETION_REQUEST_KEYS_LOCK = threading.Lock()
 
 
 def deletion_secret_is_valid(value: str) -> bool:
@@ -87,7 +90,8 @@ def request_is_authorized(operation: dict, headers) -> bool:
         return True
     if operation_id == "deleteAccount":
         request_key = (headers.get("Deletion-Request-Key") or "").strip()
-        return deletion_secret_is_valid(request_key) and request_key == KNOWN_DELETION_REQUEST_KEY
+        with ACCEPTED_DELETION_REQUEST_KEYS_LOCK:
+            return deletion_secret_is_valid(request_key) and request_key in ACCEPTED_DELETION_REQUEST_KEYS
     return False
 
 
@@ -164,13 +168,18 @@ class MockHandler(BaseHTTPRequestHandler):
             return self.send_json(HTTP_NOT_FOUND, {"code": "NOT_FOUND", "message": "該当するAPIが見つかりません。"})
 
         self.cache_control = "no-store" if operation.get("operationId") == "getAccountDeletion" else None
-        if not request_is_authorized(operation, self.headers):
-            return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
-
         if operation.get("operationId") == "deleteAccount":
             request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
             if not deletion_secret_is_valid(request_key):
                 return self.send_json(HTTP_BAD_REQUEST, INVALID_REQUEST)
+
+        if not request_is_authorized(operation, self.headers):
+            return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
+
+        if operation.get("operationId") == "deleteAccount" and "Authorization" in self.headers:
+            request_key = (self.headers.get("Deletion-Request-Key") or "").strip()
+            with ACCEPTED_DELETION_REQUEST_KEYS_LOCK:
+                ACCEPTED_DELETION_REQUEST_KEYS.add(request_key)
 
         prefer = self.headers.get("Prefer", "")
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
