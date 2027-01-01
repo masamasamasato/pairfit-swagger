@@ -217,6 +217,12 @@ def run_checks():
     print(f"ケース{case_number}：GET /v1/me を削除済みアカウントの古いトークンで呼ぶとき、401 ACCOUNT_DELETED を返すことを確認する")
     case_number += 1
 
+    lower_scheme_status, lower_scheme_body = request("GET", "/v1/me", ["Authorization: bearer deleted-account"])
+    assert lower_scheme_status == HTTP_UNAUTHORIZED, f"GET /v1/me: 小文字の bearer で {lower_scheme_status} が返りました"
+    assert json.loads(lower_scheme_body) == account_deleted, f"GET /v1/me: 小文字の bearer の JSON が ACCOUNT_DELETED と異なります: {lower_scheme_body}"
+    print(f"ケース{case_number}：GET /v1/me を小文字の bearer と削除済みトークンで呼ぶとき、401 ACCOUNT_DELETED を返すことを確認する")
+    case_number += 1
+
     retry_status, retry_body = request(
         "DELETE", "/v1/account", ["Deletion-Request-Key: req_7f3c9a1e5b8d2f4a6c0e9b1d3f5a7c9e"]
     )

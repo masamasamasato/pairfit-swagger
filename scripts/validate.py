@@ -352,8 +352,14 @@ def main() -> int:
         ng("GET /v1/account/deletion: 7 日を過ぎた receipt に ACCOUNT_DELETED を返す記述がない")
     elif "7 日を過ぎた receipt による 401 `ACCOUNT_DELETED`" not in get_description:
         ng("GET /v1/account/deletion: 期限切れ receipt の ACCOUNT_DELETED を削除完了として扱う記述がない")
-    elif "ACCOUNT_DELETED" not in spec["info"]["description"]:
-        ng("認証: 削除済みアカウントの古い JWT に ACCOUNT_DELETED を返す記述がない")
+    elif "削除済みアカウントの JWT による 401 `ACCOUNT_DELETED` だけでは、削除完了として扱わない" not in get_description:
+        ng("GET /v1/account/deletion: JWT の ACCOUNT_DELETED だけでは削除完了としない記述がない")
+    elif "`Deletion-Receipt` を持つ端末は、receipt 照会で `completed`" not in get_description:
+        ng("GET /v1/account/deletion: receipt を持つ端末が completed まで照会を続ける記述がない")
+    elif "署名を検証できた JWT で、期限切れも含む" not in spec["info"]["description"]:
+        ng("認証: 期限切れでも署名を検証できた削除済み JWT に ACCOUNT_DELETED を返す記述がない")
+    elif "削除済みの利用者 ID は `completed` から 7 日まで保持する" not in spec["info"]["description"]:
+        ng("認証: 削除済みの利用者 ID を completed から 7 日保持する記述がない")
     elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
         ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
     elif "削除対象のキーは永続的に記録し" not in delete_description or "ObjectCreated" not in delete_description or "CloudFront キャッシュも無効化し直す" not in delete_description:

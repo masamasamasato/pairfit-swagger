@@ -62,7 +62,12 @@ list_routes = [
 ]
 UNAUTHORIZED = spec["components"]["responses"]["Unauthorized"]["content"]["application/json"]["example"]
 ACCOUNT_DELETED = spec["components"]["responses"]["AccountDeleted"]["content"]["application/json"]["example"]
-DELETED_ACCOUNT_TOKEN = "Bearer deleted-account"
+DELETED_ACCOUNT_TOKEN = "deleted-account"
+
+
+def authorization_is_deleted_account(header: str) -> bool:
+    parts = header.strip().split(None, 1)
+    return len(parts) == 2 and parts[0].lower() == "bearer" and parts[1] == DELETED_ACCOUNT_TOKEN
 
 
 VALID_PERIODS = {"week", "month", "start"}
@@ -180,7 +185,7 @@ class MockHandler(BaseHTTPRequestHandler):
         )
         if (
             not receipt_only_status
-            and (self.headers.get("Authorization") or "").strip() == DELETED_ACCOUNT_TOKEN
+            and authorization_is_deleted_account(self.headers.get("Authorization") or "")
         ):
             return self.send_json(HTTP_UNAUTHORIZED, ACCOUNT_DELETED)
 
