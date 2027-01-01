@@ -18,7 +18,9 @@ import yaml
 from build_apigw_mock import METHODS, SOURCE, success_response
 from mock_constants import (
     COMMAND_TIMEOUT_SECONDS,
+    DAYS_PER_WEEK,
     HTTP_BAD_REQUEST,
+    HTTP_CONFLICT,
     HTTP_NOT_FOUND,
     HTTP_NO_CONTENT,
     HTTP_UNAUTHORIZED,
@@ -33,6 +35,8 @@ from mock_constants import (
     ROUTE_PROBE_ADDRESS,
     WALKING_DATE_PATTERN,
     WALKING_DISTANCE_MAX_PAST_DAYS,
+    WEEKLY_RESULT_CUTOFF_HOUR,
+    WEEKLY_RESULT_CUTOFF_MINUTE,
 )
 
 spec = yaml.safe_load(SOURCE.read_text(encoding="utf-8"))
@@ -131,6 +135,49 @@ def invalid_period_error(operation: dict, request_target: str):
 
 def japan_today() -> date:
     return datetime.now(ZoneInfo(JAPAN_TIMEZONE)).date()
+
+
+def japan_now() -> datetime:
+    return datetime.now(ZoneInfo(JAPAN_TIMEZONE))
+
+
+def weekly_result_closed(recorded: date, now: datetime) -> bool:
+    """その日付の週の締めを過ぎていれば True。"""
+    week_start = recorded - timedelta(days=recorded.weekday())
+    next_monday = week_start + timedelta(days=DAYS_PER_WEEK)
+    cutoff = datetime(
+        next_monday.year,
+        next_monday.month,
+        next_monday.day,
+        WEEKLY_RESULT_CUTOFF_HOUR,
+        WEEKLY_RESULT_CUTOFF_MINUTE,
+        tzinfo=ZoneInfo(JAPAN_TIMEZONE),
+    )
+    return now >= cutoff
+
+
+def closed_walking_week_error(operation: dict, request_path: str):
+    """締めのあとで前週の歩行距離なら、仕様どおり 409 の example を返す。"""
+    if operation.get("operationId") != "saveWalkingDistance":
+        return None
+    matched = re.fullmatch(r"/v1/walking-distances/([^/]+)", request_path)
+    if matched is None or re.fullmatch(WALKING_DATE_PATTERN, matched.group(1)) is None:
+        return None
+    try:
+        recorded = date.fromisoformat(matched.group(1))
+    except ValueError:
+        return None
+    if not weekly_result_closed(recorded, japan_now()):
+        return None
+    response = (operation.get("responses") or {}).get("409")
+    content = ((resolve_response(response) if response else {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("weeklyResultClosed") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "WEEKLY_RESULT_CLOSED",
+        "message": "先週の距離は締めのあとでは登録も上書きもできません。",
+    }
 
 
 def invalid_walking_date_error(operation: dict, request_path: str):
@@ -239,6 +286,9 @@ class MockHandler(BaseHTTPRequestHandler):
             walking_date_error = invalid_walking_date_error(operation, request_path)
             if walking_date_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, walking_date_error)
+            closed_week_error = closed_walking_week_error(operation, request_path)
+            if closed_week_error is not None:
+                return self.send_json(HTTP_CONFLICT, closed_week_error)
             code, example = success_response(operation)
             self.remember_accepted_deletion_key(operation, int(code), example)
             return self.send_json(int(code), period_example(operation, self.path, example))

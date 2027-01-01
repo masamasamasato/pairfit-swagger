@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import ProxyHandler, Request, build_opener
@@ -375,6 +376,21 @@ def run_checks():
         assert json.loads(body) == invalid_date, f"PUT {path}: JSONが範囲外の記録日の example と異なります: {body}"
         print(f"ケース{case_number}：PUT {path} のとき、400 を返すことを確認する")
         case_number += 1
+
+    closed_response = resolve(spec, spec["paths"]["/v1/walking-distances/{recorded_date}"]["put"]["responses"]["409"])
+    closed_examples = closed_response["content"]["application/json"]["examples"]
+    closed_week = closed_examples["weeklyResultClosed"]["value"]
+    previous_sunday = today - timedelta(days=today.weekday() + 1)
+    closed_path = f"/v1/walking-distances/{previous_sunday.isoformat()}"
+    status, body = request("PUT", closed_path, LIST_AUTH_HEADERS)
+    if mock_server.weekly_result_closed(previous_sunday, mock_server.japan_now()):
+        assert status == 409, f"PUT {closed_path}: ステータス {status}、期待値 409、本文 {body}"
+        assert json.loads(body) == closed_week, f"PUT {closed_path}: JSONが WEEKLY_RESULT_CLOSED の example と異なります: {body}"
+        print(f"ケース{case_number}：PUT {closed_path} のとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
+    else:
+        assert status == 200, f"PUT {closed_path}: ステータス {status}、期待値 200、本文 {body}"
+        print(f"ケース{case_number}：PUT {closed_path} のとき、締めの前なら 200 を返すことを確認する")
+    case_number += 1
 
 
 def is_listening() -> bool:
