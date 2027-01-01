@@ -338,6 +338,14 @@ def main() -> int:
         ng("DELETE /v1/account: 開始前の failed ジョブへ新しいキーを紐づけて再開する記述がない")
     elif "パートナーは削除のあとでも `GET /v1/spots` の `media[].url` で、残した写真・動画を閲覧できる" not in delete_description:
         ng("DELETE /v1/account: 残したパートナー写真の閲覧方法がない")
+    elif "位置の違うパートナーのスポットへは移さない" not in delete_description:
+        ng("DELETE /v1/account: 写真を同じ位置のスポットへだけ移す記述がない")
+    elif "削除対象のスポットをすべて除いたあと" not in delete_description:
+        ng("DELETE /v1/account: 複数の削除対象スポットを除いて写真を引き継ぐ記述がない")
+    elif "削除対象スポットへのパートナーの更新を止め" not in delete_description:
+        ng("DELETE /v1/account: 引き継ぎ中のパートナー更新を止める記述がない")
+    elif "subject 照合に成功したトークンだけを" not in delete_description or "このとき交換したトークンは破棄し" not in delete_description:
+        ng("DELETE /v1/account: subject 不一致のトークンを破棄する記述がない")
     else:
         ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
     revoke_example = (
