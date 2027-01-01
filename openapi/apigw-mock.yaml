@@ -1128,7 +1128,7 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
-        last_week は、定数 `WEEKLY_RESULT_CUTOFF` で定めた締めの時点で確定した距離を返す。締めの時刻は未確定のため、ここには書かない。締めのあと届いた前週分の歩数・距離は入れない。週の途中でペアになった場合、週の途中で解除した場合、相手がアカウント削除した場合は、その週の勝敗なし。先週の距離も、散歩と歩数の多いほうを使う。週の勝ち負け表示は、この期間の自分とパートナーの距離を使う。
+        last_week は、定数 `WEEKLY_RESULT_CUTOFF` で定めた締めの時点で確定した距離を返す。締めの時刻は未確定のため、ここには書かない。締めのあと届いた前週分の歩数・距離は入れない。週の途中でペアになった場合、週の途中で解除した場合、相手がアカウント削除した場合は、その週の勝敗なし。勝敗なしは `weekly_result` を `none` にする。`tie` は同距離のときだけ使う。`week`、`month`、`start` では `weekly_result` を null にする。先週の距離も、散歩と歩数の多いほうを使う。週の勝ち負け表示は、この期間の自分とパートナーの距離を使う。
 
         '
       parameters:
@@ -1167,6 +1167,7 @@ paths:
                   distance:
                     leader: me
                     diff_km: 2.6
+                weekly_result: null
                 weight_series:
                 - date: '2026-12-21'
                   me_change_kg: 0.0
@@ -1252,6 +1253,7 @@ paths:
                       distance:
                         leader: me
                         diff_km: 5.2
+                    weekly_result: null
                     weight_series:
                     - date: '2026-11-28'
                       me_change_kg: 0.0
@@ -1312,6 +1314,7 @@ paths:
                       distance:
                         leader: me
                         diff_km: 7.5
+                    weekly_result: null
                     weight_series:
                     - date: '2026-11-01'
                       me_change_kg: 0.0
@@ -1372,6 +1375,62 @@ paths:
                       distance:
                         leader: partner
                         diff_km: 1.3
+                    weekly_result: partner
+                    weight_series:
+                    - date: '2026-12-14'
+                      me_change_kg: 0.0
+                      partner_change_kg: 0.0
+                    - date: '2026-12-20'
+                      me_change_kg: -0.5
+                      partner_change_kg: -0.3
+                    distance_series:
+                    - date: '2026-12-14'
+                      me_distance_km: 1.4
+                      partner_distance_km: 1.8
+                    - date: '2026-12-20'
+                      me_distance_km: 10.1
+                      partner_distance_km: 11.4
+                    travel_challenge:
+                      course_id: kanto
+                      course_name: 関東一周
+                      displayed: true
+                      total_distance_km: 520.0
+                      me_total_distance_km: 18.4
+                      partner_total_distance_km: 31.2
+                      distance_diff_km: 12.8
+                      next_checkpoint:
+                        name: 横浜
+                        remaining_km: 16.2
+                last_week_no_result:
+                  summary: 先週は勝敗なし
+                  value:
+                    period: last_week
+                    period_start_date: '2026-12-14'
+                    period_end_date: '2026-12-20'
+                    me:
+                      user_id: usr_01J8ZK3M9Q
+                      name: まさと
+                      gender: male
+                      color_code: '#3A668C'
+                      body_stage: 7
+                      weight_change_kg: -0.5
+                      distance_km: 10.1
+                    partner:
+                      user_id: usr_01J8ZK4P7B
+                      name: なな
+                      gender: female
+                      color_code: '#C25934'
+                      body_stage: 7
+                      weight_change_kg: -0.3
+                      distance_km: 11.4
+                    lead:
+                      weight:
+                        leader: me
+                        diff_kg: 0.2
+                      distance:
+                        leader: partner
+                        diff_km: 1.3
+                    weekly_result: none
                     weight_series:
                     - date: '2026-12-14'
                       me_change_kg: 0.0
@@ -1474,19 +1533,19 @@ paths:
 
                 #if($period == ''month'')
 
-                {"period":"month","period_start_date":"2026-11-28","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-1.4,"distance_km":41.2},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-1.1,"distance_km":36.0},"lead":{"weight":{"leader":"me","diff_kg":0.3},"distance":{"leader":"me","diff_km":5.2}},"weight_series":[{"date":"2026-11-28","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-13","me_change_kg":-0.6,"partner_change_kg":-0.5},{"date":"2026-12-27","me_change_kg":-1.4,"partner_change_kg":-1.1}],"distance_series":[{"date":"2026-11-28","me_distance_km":0.0,"partner_distance_km":0.0},{"date":"2026-12-13","me_distance_km":18.6,"partner_distance_km":16.4},{"date":"2026-12-27","me_distance_km":41.2,"partner_distance_km":36.0}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
+                {"period":"month","period_start_date":"2026-11-28","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-1.4,"distance_km":41.2},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-1.1,"distance_km":36.0},"lead":{"weight":{"leader":"me","diff_kg":0.3},"distance":{"leader":"me","diff_km":5.2}},"weekly_result":null,"weight_series":[{"date":"2026-11-28","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-13","me_change_kg":-0.6,"partner_change_kg":-0.5},{"date":"2026-12-27","me_change_kg":-1.4,"partner_change_kg":-1.1}],"distance_series":[{"date":"2026-11-28","me_distance_km":0.0,"partner_distance_km":0.0},{"date":"2026-12-13","me_distance_km":18.6,"partner_distance_km":16.4},{"date":"2026-12-27","me_distance_km":41.2,"partner_distance_km":36.0}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
 
                 #elseif($period == ''start'')
 
-                {"period":"start","period_start_date":"2026-11-01","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-1.4,"distance_km":52.0},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.9,"distance_km":44.5},"lead":{"weight":{"leader":"me","diff_kg":0.5},"distance":{"leader":"me","diff_km":7.5}},"weight_series":[{"date":"2026-11-01","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-11-29","me_change_kg":-0.8,"partner_change_kg":-0.4},{"date":"2026-12-27","me_change_kg":-1.4,"partner_change_kg":-0.9}],"distance_series":[{"date":"2026-11-01","me_distance_km":0.0,"partner_distance_km":0.0},{"date":"2026-11-29","me_distance_km":22.4,"partner_distance_km":19.8},{"date":"2026-12-27","me_distance_km":52.0,"partner_distance_km":44.5}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
+                {"period":"start","period_start_date":"2026-11-01","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-1.4,"distance_km":52.0},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.9,"distance_km":44.5},"lead":{"weight":{"leader":"me","diff_kg":0.5},"distance":{"leader":"me","diff_km":7.5}},"weekly_result":null,"weight_series":[{"date":"2026-11-01","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-11-29","me_change_kg":-0.8,"partner_change_kg":-0.4},{"date":"2026-12-27","me_change_kg":-1.4,"partner_change_kg":-0.9}],"distance_series":[{"date":"2026-11-01","me_distance_km":0.0,"partner_distance_km":0.0},{"date":"2026-11-29","me_distance_km":22.4,"partner_distance_km":19.8},{"date":"2026-12-27","me_distance_km":52.0,"partner_distance_km":44.5}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
 
                 #elseif($period == ''last_week'')
 
-                {"period":"last_week","period_start_date":"2026-12-14","period_end_date":"2026-12-20","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-0.5,"distance_km":10.1},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.3,"distance_km":11.4},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"partner","diff_km":1.3}},"weight_series":[{"date":"2026-12-14","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-20","me_change_kg":-0.5,"partner_change_kg":-0.3}],"distance_series":[{"date":"2026-12-14","me_distance_km":1.4,"partner_distance_km":1.8},{"date":"2026-12-20","me_distance_km":10.1,"partner_distance_km":11.4}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
+                {"period":"last_week","period_start_date":"2026-12-14","period_end_date":"2026-12-20","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-0.5,"distance_km":10.1},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.3,"distance_km":11.4},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"partner","diff_km":1.3}},"weekly_result":"partner","weight_series":[{"date":"2026-12-14","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-20","me_change_kg":-0.5,"partner_change_kg":-0.3}],"distance_series":[{"date":"2026-12-14","me_distance_km":1.4,"partner_distance_km":1.8},{"date":"2026-12-20","me_distance_km":10.1,"partner_distance_km":11.4}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
 
                 #elseif($period == ''week'' || $period == '''')
 
-                {"period":"week","period_start_date":"2026-12-21","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-0.6,"distance_km":12.4},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.4,"distance_km":9.8},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"me","diff_km":2.6}},"weight_series":[{"date":"2026-12-21","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-22","me_change_kg":-0.1,"partner_change_kg":-0.1},{"date":"2026-12-23","me_change_kg":-0.2,"partner_change_kg":-0.1},{"date":"2026-12-24","me_change_kg":-0.3,"partner_change_kg":-0.2},{"date":"2026-12-25","me_change_kg":-0.4,"partner_change_kg":-0.3},{"date":"2026-12-26","me_change_kg":-0.5,"partner_change_kg":-0.3},{"date":"2026-12-27","me_change_kg":-0.6,"partner_change_kg":-0.4}],"distance_series":[{"date":"2026-12-21","me_distance_km":1.8,"partner_distance_km":0.0},{"date":"2026-12-22","me_distance_km":3.6,"partner_distance_km":3.2},{"date":"2026-12-23","me_distance_km":5.1,"partner_distance_km":3.2},{"date":"2026-12-24","me_distance_km":6.9,"partner_distance_km":5.5},{"date":"2026-12-25","me_distance_km":8.7,"partner_distance_km":7.1},{"date":"2026-12-26","me_distance_km":10.2,"partner_distance_km":8.4},{"date":"2026-12-27","me_distance_km":12.4,"partner_distance_km":9.8}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
+                {"period":"week","period_start_date":"2026-12-21","period_end_date":"2026-12-27","me":{"user_id":"usr_01J8ZK3M9Q","name":"まさと","gender":"male","color_code":"\u00233A668C","body_stage":7,"weight_change_kg":-0.6,"distance_km":12.4},"partner":{"user_id":"usr_01J8ZK4P7B","name":"なな","gender":"female","color_code":"\u0023C25934","body_stage":7,"weight_change_kg":-0.4,"distance_km":9.8},"lead":{"weight":{"leader":"me","diff_kg":0.2},"distance":{"leader":"me","diff_km":2.6}},"weekly_result":null,"weight_series":[{"date":"2026-12-21","me_change_kg":0.0,"partner_change_kg":0.0},{"date":"2026-12-22","me_change_kg":-0.1,"partner_change_kg":-0.1},{"date":"2026-12-23","me_change_kg":-0.2,"partner_change_kg":-0.1},{"date":"2026-12-24","me_change_kg":-0.3,"partner_change_kg":-0.2},{"date":"2026-12-25","me_change_kg":-0.4,"partner_change_kg":-0.3},{"date":"2026-12-26","me_change_kg":-0.5,"partner_change_kg":-0.3},{"date":"2026-12-27","me_change_kg":-0.6,"partner_change_kg":-0.4}],"distance_series":[{"date":"2026-12-21","me_distance_km":1.8,"partner_distance_km":0.0},{"date":"2026-12-22","me_distance_km":3.6,"partner_distance_km":3.2},{"date":"2026-12-23","me_distance_km":5.1,"partner_distance_km":3.2},{"date":"2026-12-24","me_distance_km":6.9,"partner_distance_km":5.5},{"date":"2026-12-25","me_distance_km":8.7,"partner_distance_km":7.1},{"date":"2026-12-26","me_distance_km":10.2,"partner_distance_km":8.4},{"date":"2026-12-27","me_distance_km":12.4,"partner_distance_km":9.8}],"travel_challenge":{"course_id":"kanto","course_name":"関東一周","displayed":true,"total_distance_km":520.0,"me_total_distance_km":18.4,"partner_total_distance_km":31.2,"distance_diff_km":12.8,"next_checkpoint":{"name":"横浜","remaining_km":16.2}}}
 
                 #end
 
@@ -3616,6 +3675,16 @@ components:
       - partner
       - tie
       description: リードしている側
+    WeeklyResult:
+      type: string
+      nullable: true
+      enum:
+      - me
+      - partner
+      - tie
+      - none
+      - null
+      description: 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。
     HomeSummary:
       type: object
       description: S-01 ホーム画面の集計。生体重・BMI は含めない。
@@ -3666,6 +3735,10 @@ components:
                   $ref: '#/components/schemas/Leader'
                 diff_km:
                   type: number
+        weekly_result:
+          allOf:
+          - $ref: '#/components/schemas/WeeklyResult'
+          description: last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。
         weight_series:
           type: array
           description: 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）

@@ -339,10 +339,24 @@ def main() -> int:
         ng("GET /v1/home/summary: 週の途中のペア成立・解除・相手の削除で勝敗なしとする記述がない")
     elif "その週の勝敗なし" not in home_description:
         ng("GET /v1/home/summary: 勝敗なしの記述がない")
+    elif "weekly_result" not in home_description or "`none`" not in home_description:
+        ng("GET /v1/home/summary: 勝敗なしを weekly_result の none で返す記述がない")
     elif "散歩と歩数の多いほう" not in home_description:
         ng("GET /v1/home/summary: 先週の距離も散歩と歩数の多いほうを使う記述がない")
     else:
-        ok("GET /v1/home/summary: 先週の確定条件が、締め時刻の定数と勝敗なしの場合を含めて書かれている")
+        last_week_example = (home_content.get("x-period-examples") or {}).get("last_week") or {}
+        last_week_value = last_week_example.get("value") if isinstance(last_week_example, dict) else None
+        no_result_example = (home_content.get("x-period-examples") or {}).get("last_week_no_result") or {}
+        no_result_value = no_result_example.get("value") if isinstance(no_result_example, dict) else None
+        weekly_result_schema = spec["components"]["schemas"].get("WeeklyResult") or {}
+        if not isinstance(last_week_value, dict) or last_week_value.get("weekly_result") not in {"me", "partner", "tie"}:
+            ng("GET /v1/home/summary: last_week の example に勝敗がない")
+        elif not isinstance(no_result_value, dict) or no_result_value.get("weekly_result") != "none":
+            ng("GET /v1/home/summary: 勝敗なしの example が weekly_result none ではない")
+        elif "none" not in (weekly_result_schema.get("enum") or []):
+            ng("GET /v1/home/summary: WeeklyResult に none がない")
+        else:
+            ok("GET /v1/home/summary: 先週の確定条件が、締め時刻の定数と勝敗なしの場合を含めて書かれている")
 
     print("[5b] アカウント削除の receipt と Apple 取り消し失敗")
     delete_description = spec["paths"]["/v1/account"]["delete"]["description"]
