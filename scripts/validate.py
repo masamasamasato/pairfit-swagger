@@ -358,8 +358,8 @@ def main() -> int:
         ng("DELETE /v1/account: 存在確認後に残った写真を消してから completed にする記述がない")
     elif "最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない" not in delete_description:
         ng("DELETE /v1/account: 期限前に受け付けた PUT の完了を待ってから存在確認する記述がない")
-    elif "存在確認のあとでも、期限前に受け付けた PUT がまだ完了し得るあいだは `completed` にしない" not in delete_description:
-        ng("DELETE /v1/account: 進行中の PUT が残り得るあいだ completed にしない記述がない")
+    elif "存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない" not in delete_description:
+        ng("DELETE /v1/account: 進行中の PUT 待ちの終わりを書いて completed にしない記述がない")
     elif "`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す" not in get_description:
         ng("GET /v1/account/deletion: completed を PUT の待ちと S3 の残存確認後に返す記述がない")
     else:
