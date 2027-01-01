@@ -1489,7 +1489,9 @@ paths:
 
         `recorded_date` は日本時間の暦日である。日本時間の今日より後の日付と、定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は 400 を返す。
 
-        ある週の月曜から日曜までの日付は、その翌週の月曜の締め時刻（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたら、新規の登録も上書きも受け付けない。週と締めの判定は日本時間（Asia/Tokyo）で行う。締めの時刻は未確定のため、ここには書かない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付を再送しない。受信時刻は保存しない。先週の距離は、締めまでに受け付けた値だけで決まる。
+        先週の勝敗は、次のどちらか早いほうで確定して保存する。ペアのふたりとも、日本時間のその月曜の日付の距離を 1 回でも送った時点。どちらかが送らなくても、月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）で最終確定する。バッチは使わない。12:00 を過ぎてから最初にホーム集計を取得したときに、まだ保存していなければ確定して保存する。月曜の日付の距離は、その日付の歩行距離の登録、またはその日付の散歩の登録とする。週と確定の判定は日本時間（Asia/Tokyo）で行う。
+
+        ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の新規登録も上書きも受け付けない。月曜 12:00 を過ぎたあとは、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付を再送しない。受信時刻は保存しない。先週の距離は、確定までに受け付けた値だけで決まる。
 
         ヘルスケアの距離は、iPhone と Apple Watch の重複を除いた合計を使う。
 
@@ -1501,7 +1503,7 @@ paths:
         schema:
           type: string
           format: date
-        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の締め時刻を過ぎたあとも受け付けない。
+        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の勝敗が確定したあと、または月曜 12:00（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとも受け付けない。
       requestBody:
         required: true
         content:
@@ -1624,7 +1626,7 @@ paths:
         schema:
           type: string
           format: date
-        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の締め時刻を過ぎたあとも受け付けない。
+        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の勝敗が確定したあと、または月曜 12:00（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとも受け付けない。
   /v1/weights:
     get:
       tags:
@@ -3370,7 +3372,7 @@ components:
           schema:
             type: string
     WalkingDistanceConflict:
-      description: アカウント削除の処理中か、締めのあとで前週の歩行距離を受け付けない
+      description: アカウント削除の処理中か、先週の勝敗が確定したあとで前週の歩行距離を受け付けない
       content:
         application/json:
           schema:
@@ -3382,10 +3384,10 @@ components:
                 code: ACCOUNT_DELETION_IN_PROGRESS
                 message: アカウントを削除しています。しばらくしてから再度お試しください。
             weeklyResultClosed:
-              summary: 締めのあとで前週の日付を受け付けない
+              summary: 先週の勝敗が確定したあとで前週の日付を受け付けない
               value:
                 code: WEEKLY_RESULT_CLOSED
-                message: 先週の距離は締めのあとでは登録も上書きもできません。
+                message: 先週の距離は確定のあとでは登録も上書きもできません。
       headers:
         Access-Control-Allow-Origin:
           schema:

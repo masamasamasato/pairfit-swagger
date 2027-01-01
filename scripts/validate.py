@@ -454,8 +454,18 @@ def main() -> int:
         ng("PUT /v1/walking-distances/{recorded_date}: iPhone と Apple Watch の重複除外がない")
     elif "invalidDate" not in walking_examples:
         ng("PUT /v1/walking-distances/{recorded_date}: 範囲外の記録日の 400 example がない")
+    elif "WEEKLY_RESULT_CUTOFF" not in walking_description or "月曜 12:00" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 最終確定が月曜 12:00 と定数 WEEKLY_RESULT_CUTOFF で書かれていない")
+    elif "締めの時刻は未確定" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 締め時刻が未確定のまま残っている")
+    elif "ペアのふたりとも" not in walking_description or "月曜の日付の距離" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: ふたりの月曜の距離で確定する記述がない")
+    elif "バッチは使わない" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: バッチを使わない記述がない")
+    elif "WEEKLY_RESULT_CLOSED" not in walking_description or "再送しない" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 確定後の拒否と iOS が再送しない記述がない")
     else:
-        ok("PUT /v1/walking-distances/{recorded_date}: 日本時間の暦日、過去日数の定数、Watch の重複除外がある")
+        ok("PUT /v1/walking-distances/{recorded_date}: 日本時間の暦日、過去日数の定数、Watch の重複除外、確定後の拒否がある")
 
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]

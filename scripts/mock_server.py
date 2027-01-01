@@ -142,7 +142,7 @@ def japan_now() -> datetime:
 
 
 def weekly_result_closed(recorded: date, now: datetime) -> bool:
-    """その日付の週の締めを過ぎていれば True。"""
+    """その日付の週の最終確定時刻（月曜 12:00）を過ぎていれば True。ペア双方の月曜の距離による早期確定は、モックでは状態を持たない。"""
     week_start = recorded - timedelta(days=recorded.weekday())
     next_monday = week_start + timedelta(days=DAYS_PER_WEEK)
     cutoff = datetime(
@@ -157,7 +157,7 @@ def weekly_result_closed(recorded: date, now: datetime) -> bool:
 
 
 def closed_walking_week_error(operation: dict, request_path: str):
-    """締めのあとで前週の歩行距離なら、仕様どおり 409 の example を返す。"""
+    """最終確定のあとで前週の歩行距離なら、仕様どおり 409 の example を返す。"""
     if operation.get("operationId") != "saveWalkingDistance":
         return None
     matched = re.fullmatch(r"/v1/walking-distances/([^/]+)", request_path)
@@ -176,7 +176,7 @@ def closed_walking_week_error(operation: dict, request_path: str):
         return named["value"]
     return {
         "code": "WEEKLY_RESULT_CLOSED",
-        "message": "先週の距離は締めのあとでは登録も上書きもできません。",
+        "message": "先週の距離は確定のあとでは登録も上書きもできません。",
     }
 
 

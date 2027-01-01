@@ -389,7 +389,7 @@ def run_checks():
         print(f"ケース{case_number}：PUT {closed_path} のとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
     else:
         assert status == 200, f"PUT {closed_path}: ステータス {status}、期待値 200、本文 {body}"
-        print(f"ケース{case_number}：PUT {closed_path} のとき、締めの前なら 200 を返すことを確認する")
+        print(f"ケース{case_number}：PUT {closed_path} のとき、最終確定の前なら 200 を返すことを確認する")
     case_number += 1
 
 

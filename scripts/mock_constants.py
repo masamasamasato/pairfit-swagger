@@ -43,9 +43,9 @@ WALKING_DISTANCE_MAX_PAST_DAYS = 7
 WALKING_DATE_PATTERN = r"\d{4}-\d{2}-\d{2}"
 # 記録日の暦日を決める時間帯
 JAPAN_TIMEZONE = "Asia/Tokyo"
-# 週の勝敗の締め。時刻の文言は未確定のため、モックもこの値だけを見る
-WEEKLY_RESULT_CUTOFF_HOUR = 6
-# 週の勝敗の締めの分
+# 週の勝敗を最終確定する時刻（時）。月曜 12:00（日本時間）
+WEEKLY_RESULT_CUTOFF_HOUR = 12
+# 週の勝敗を最終確定する時刻（分）
 WEEKLY_RESULT_CUTOFF_MINUTE = 0
 # 1週間の日数（日）
 DAYS_PER_WEEK = 7
