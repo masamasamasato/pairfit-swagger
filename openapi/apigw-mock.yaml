@@ -18,7 +18,7 @@ info:
 
     - 生体重・BMI は本人向けの API（GET /v1/me、GET /v1/weights）だけで返す。
 
-    - 距離は手動加算せず、実測の散歩記録だけを反映する。
+    - 距離は、散歩記録と、ヘルスケアの歩行距離のうち、同じ日は大きい方だけを反映する。散歩と歩行距離を足し合わせない。ヘルスケアを許可しない人は、散歩記録の距離だけで対決する。
 
 
     ## 認証
@@ -59,6 +59,8 @@ tags:
   description: S-01 ホーム画面のふたり比較と旅チャレンジミニマップで使う。
 - name: 体重記録
   description: WeightLogs テーブル。S-03 記録・S-04 体重記録シートで使う。
+- name: 歩行距離
+  description: ヘルスケアの日次歩行距離。ホームの距離対決に使う。
 - name: 散歩セッション
   description: WalkSessions テーブル。S-02a 散歩・S-02d 過去の散歩一覧・S-02f 散歩の記録サマリーで使う。
 - name: スポット・メディア
@@ -269,11 +271,11 @@ paths:
 
         `deletion_receipt` を返すのは 202 のときだけ。202 以外の応答に receipt は含めない。受け付けたら削除ジョブを永続化し、202 で `deletion_id` と `deletion_receipt` を返す。クライアントは `GET /v1/account/deletion` で完了を確認する。JWT での照会は、その利用者の唯一のジョブを返す。Cognito を消したあとは JWT が使えないので、照会には `Deletion-Receipt` を使う。状態の応答に receipt は含めない。
 
-        本人のプロフィール、体重記録、散歩、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
+        本人のプロフィール、体重記録、散歩、歩行距離、本人が作ったスポット、本人の旅チャレンジ進捗を削除する。パートナーが作ったスポットと、パートナーの体重・散歩・旅チャレンジ進捗は残す。ペア連携は解除する。
 
         写真・動画はアップロードした本人のキーだけを消す。本人が作ったスポットを消すときも、パートナーが追加した写真は消さない。削除対象のスポットをすべて除いたあと、どの残るスポットにも参照がないパートナーの写真・動画を引き継ぐ。同じキーが削除対象の複数スポットにあっても、残る参照がなければ引き継ぐ。引き継ぎ先は、元のスポットと同じ位置にあるパートナー作成のスポットだけにする。同じ位置のパートナーのスポットがなければ、元の位置にパートナー作成のスポットを作り、その media だけを載せる。位置の違うパートナーのスポットへは移さない。引き継ぎは、パートナーの削除開始と完了に同期する。パートナーの削除が始まっているとき、またはすでに終わっているときは、パートナー名義のスポットを作らない。そのとき残る参照がないパートナーの写真・動画は、パートナーの削除ジョブが消す。この同期は原子的に行い、ペアの双方が同時に削除しても、削除の完了後に引き継ぎスポットを残さない。引き継ぎ要否の判定から削除対象スポットの消去までは、削除対象スポットと、同じ写真キーを参照する残す側スポットへのパートナーの `PATCH` と `DELETE` を止め、すでに受け付けた更新が終わってから参照を確定する。この判定と削除は、残す側の参照変更と原子的に同期する。パートナーは削除のあとでも `GET /v1/spots` の `media[].url` で、残した写真・動画を閲覧できる。残すパートナーのスポットから、消した写真の参照を外す。削除を始めたら、削除対象のキーを本人とパートナーのどちらの `POST /v1/spots` と `PATCH /v1/spots/{spot_id}` でも、どのスポットにも新しく登録できない。削除中に対象キーを含む登録や更新は、本人でもパートナーでも、新規スポットでも既存スポットでも 409 `ACCOUNT_DELETION_IN_PROGRESS` を返す。削除中に 409 と 400 `PHOTO_KEY_DELETED` の両方に当たるときは、409 を先に返す。削除が終わったあと、`photo_s3_keys` に対象キーが含まれるときは 400 `PHOTO_KEY_DELETED` を返す。この禁止は削除開始時から行い、すでに受け付けた参照追加が終わるか拒否されるまで S3 の最終消去を始めない。参照を外したあと、S3 の最終消去前に別スポットへ対象キーを足せないように、受付済みの参照追加とも同期する。削除したキーも、削除のあと再登録できない。`POST /v1/media/presigned-upload` で発行した S3 キーは、スポット登録の前から本人に紐づけて記録し、未紐付けのアップロードも消す。写真は CloudFront の署名付き URL で配信するため、S3 の最終消去が終わってから対象キーの CloudFront キャッシュ無効化を始め、その完了まで `completed` にしない。
 
-        削除を始めたら、本人が発行した未使用の招待コードを無効化する。招待コードの検証と連携の確定は、この無効化と同期する。無効化より前に受け付けた `POST /v1/pair/join` は、完了するか拒否されるまで待ち、そのあとでペアを解除する。無効化のあと、そのコードでの `POST /v1/pair/join` は 400 `INVALID_INVITE_CODE` を返す。解除のあとで連携を確定しない。削除の再試行以外の本人データの書き込みも拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。削除対象の本人スポットと、同じ写真キーを参照する残す側スポットへのパートナーの更新と削除も、写真の引き継ぎとスポット削除が終わるまで同じ 409 で拒否する。受付済みの書き込みが終わってから最終消去する。
+        削除を始めたら、本人が発行した未使用の招待コードを無効化する。招待コードの検証と連携の確定は、この無効化と同期する。無効化より前に受け付けた `POST /v1/pair/join` は、完了するか拒否されるまで待ち、そのあとでペアを解除する。無効化のあと、そのコードでの `POST /v1/pair/join` は 400 `INVALID_INVITE_CODE` を返す。解除のあとで連携を確定しない。削除の再試行以外の本人データの書き込みも拒否する。対象はプロフィール更新、記録リセット、ペア操作、体重、散歩、歩行距離、スポット、署名付き URL の発行、旅チャレンジ選択。拒否は 409 `ACCOUNT_DELETION_IN_PROGRESS`。削除対象の本人スポットと、同じ写真キーを参照する残す側スポットへのパートナーの更新と削除も、写真の引き継ぎとスポット削除が終わるまで同じ 409 で拒否する。受付済みの書き込みが終わってから最終消去する。
 
         写真は iPhone から S3 へ直接送るので、送信中の PUT の完了や中断をサーバーは確認できない。削除開始時に、その写真キーへのアップロードを拒否する。対象は署名付き URL の発行と、スポットへの登録。削除開始時に、S3 のバケットポリシーで削除対象キーへの PUT を拒否する。発行済みの署名付き PUT URL からの PUT も、このバケットポリシーで拒否する。写真キーはアップロードした利用者の Cognito `sub` を含む接頭辞にし、拒否はその接頭辞への PUT を1つの条件で行う。キーを1件ずつ列挙しない。バケットポリシーの更新は直列化し、同時の削除ジョブが互いの拒否設定を上書きしない。拒否設定は、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうを過ぎ、記録したキーの S3 存在確認と CloudFront の無効化が終わったあとに外す。削除対象のキーは永続的に記録し、ジョブの `status` が `pending`、`failed`、`completed` のどれでも残す。削除開始から 1800 秒経ったら S3 を消し、そのあと CloudFront のキャッシュ無効化を待つ。1800 秒は、署名付き URL の期限 900 秒より長い。1800 秒より前は `completed` にしない。S3 の最終消去のあと、CloudFront の無効化や Cognito の削除を待つ `pending` のあいだも、`completed` のあとも、記録したキーへの作成イベント `ObjectCreated` で写真を検知したら消し直し、そのキーの CloudFront キャッシュも無効化し直す。この再消去と再無効化は、ジョブの状態に関係なく行い、完了判定と同期する。`ObjectCreated` の処理が失敗したら再試行する。再試行しても失敗したイベントは DLQ へ送る。記録したキーは定期的に見直し、S3 に残っていれば消し直し、そのキーの CloudFront キャッシュも無効化し直す。再消去の前に、CloudFront の無効化が未完了であることを永続化する。S3 の再消去が成功し、無効化だけが失敗したときも、S3 にオブジェクトがあるかに関係なく、無効化が終わるまで再試行する。定期見直しでも、無効化が未完了のキーは S3 の有無に関係なく無効化し直す。署名付き URL の期限前に S3 が受け付けた PUT は、期限のあとにも完了し得る。サーバーは送信中の PUT の終了を直接は確認できない。記録したキーごとに、最後に発行した署名付き URL の期限から 900 秒経つまで、最終の S3 存在確認を始めない。900 秒は、期限前に受け付けた PUT が完了するための待ちである。この待ちと、削除開始から 1800 秒の待ちの、遅い方を過ぎるまで `completed` にしない。`completed` にする前に、記録したキーが S3 に残っていないかを確認する。`ObjectCreated` の配送が遅れても、S3 にオブジェクトがあればこの確認で見つけて消し、そのキーの CloudFront キャッシュも無効化し直す。残っていないことを確認できるまで `completed` にしない。到着済みの `ObjectCreated` だけを待って `completed` にしない。存在確認のあとでも、最後に発行した URL の期限から 900 秒後か、削除開始から 1800 秒後の遅いほうまでは `completed` にしない。
 
@@ -599,7 +601,7 @@ paths:
       summary: 記録リセット
       description: 'S-07 データ管理の「旅チャレンジの記録」リセット（確認付き）に使う。
 
-        自分の体重記録（WeightLogs）・散歩記録（WalkSessions）を削除し、旅チャレンジ（TravelChallenges）の進捗を 0 に戻す。
+        自分の体重記録（WeightLogs）・散歩記録（WalkSessions）・歩行距離を削除し、旅チャレンジ（TravelChallenges）の進捗を 0 に戻す。
 
         プロフィール（ユーザー名・性別・身長・イメージカラー・居住エリア）とペア連携は残す。
 
@@ -1128,6 +1130,8 @@ paths:
 
         生体重・BMI は返さない。グラフの値も期間開始時点からの差分で返す。
 
+        距離は、散歩記録と歩行距離のうち、同じ日は大きい方だけを使う。歩行距離はヘルスケアの自動取り込みだけである。ヘルスケアを許可しない人は、散歩記録の距離だけで対決する。
+
         '
       parameters:
       - $ref: '#/components/parameters/Period'
@@ -1473,6 +1477,156 @@ paths:
               method.response.header.Access-Control-Allow-Methods: '''GET,OPTIONS'''
       parameters:
       - $ref: '#/components/parameters/Period'
+  /v1/walking-distances/{recorded_date}:
+    put:
+      tags:
+      - 歩行距離
+      operationId: saveWalkingDistance
+      summary: 歩行距離保存
+      description: 'その日の歩行距離を保存する。同じ日付があれば上書きする。
+
+        `source` は `healthkit` だけを受け付ける。ヘルスケアから取り込んだ距離である。ホーム集計は、同じ日の散歩距離とこの歩行距離の大きい方だけを使う。ヘルスケアを許可しない人は、この API を呼ばず、散歩記録の距離だけで対決する。
+
+        `recorded_date` は日本時間の暦日である。日本時間の今日より後の日付と、定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は 400 を返す。
+
+        先週の勝敗は、次のどちらか早いほうで確定して保存する。ペアのふたりとも、日本時間のその月曜の日付の距離を 1 回でも送った時点。どちらかが送らなかった場合は、月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）に確定する。バッチは使わない。12:00 を過ぎてから最初にホーム集計を取得したときに、まだ保存していなければ確定して保存する。月曜の日付の距離は、その日付の歩行距離の登録、またはその日付の散歩の登録とする。週と確定の判定は日本時間（Asia/Tokyo）で行う。
+
+        ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の新規登録も上書きも受け付けない。同じ日付の散歩の登録も受け付けない。オフラインで記録し、確定のあとで送る散歩も受け付けない。月曜 12:00 を過ぎたあとは、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付の歩行距離も、その散歩も再送しない。受信時刻は保存しない。先週の距離は、確定までに受け付けた値だけで決まる。
+
+        ヘルスケアの距離は、iPhone と Apple Watch の重複を除いた合計を使う。
+
+        '
+      parameters:
+      - name: recorded_date
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の勝敗が確定したあと、または月曜 12:00（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとも受け付けない。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalkingDistanceInput'
+            example:
+              distance_km: 4.2
+              source: healthkit
+      responses:
+        '200':
+          description: 保存成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkingDistance'
+              example:
+                recorded_date: '2026-12-27'
+                distance_km: 4.2
+                source: healthkit
+                updated_at: '2026-12-27T07:10:00+09:00'
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+        '400':
+          description: 入力値が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidDistance:
+                  summary: 歩行距離の入力が不正
+                  value:
+                    code: INVALID_WALKING_DISTANCE
+                    message: 歩行距離は 0.1km 単位で入力してください。
+                invalidDate:
+                  summary: 記録日が受け付けられない
+                  value:
+                    code: INVALID_REQUEST
+                    message: 記録日は日本時間の今日から過去7日までの暦日にしてください。
+                invalidRequest:
+                  summary: 入力値が不正
+                  value:
+                    code: INVALID_REQUEST
+                    message: 入力内容を確認してください。
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/WalkingDistanceConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      x-amazon-apigateway-integration:
+        type: mock
+        passthroughBehavior: when_no_templates
+        requestTemplates:
+          application/json: '{"statusCode":200}'
+          application/x-www-form-urlencoded: '{"statusCode":200}'
+        responses:
+          default:
+            statusCode: '200'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''GET,POST,PUT,PATCH,DELETE,OPTIONS'''
+            responseTemplates:
+              application/json: '{"recorded_date":"2026-12-27","distance_km":4.2,"source":"healthkit","updated_at":"2026-12-27T07:10:00+09:00"}'
+    options:
+      tags:
+      - CORS
+      summary: CORS プリフライト
+      security: []
+      responses:
+        '204':
+          description: CORS プリフライト応答
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+            Access-Control-Allow-Headers:
+              schema:
+                type: string
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+      x-amazon-apigateway-integration:
+        type: mock
+        passthroughBehavior: when_no_templates
+        requestTemplates:
+          application/json: '{"statusCode":204}'
+          application/x-www-form-urlencoded: '{"statusCode":204}'
+        responses:
+          default:
+            statusCode: '204'
+            responseParameters:
+              method.response.header.Access-Control-Allow-Origin: '''*'''
+              method.response.header.Access-Control-Allow-Headers: '''Content-Type,Authorization,Apple-Authorization-Code,Deletion-Receipt,Deletion-Request-Key,X-Amz-Date,X-Api-Key,X-Amz-Security-Token'''
+              method.response.header.Access-Control-Allow-Methods: '''PUT,OPTIONS'''
+      parameters:
+      - name: recorded_date
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の勝敗が確定したあと、または月曜 12:00（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとも受け付けない。
   /v1/weights:
     get:
       tags:
@@ -1904,6 +2058,8 @@ paths:
 
         散歩中に登録したスポットは spot_ids で紐づける。
 
+        `started_at` の日本時間の日付が属する週の勝敗が確定したあとは、その散歩を登録しない。オフラインで記録し、確定のあとで送る散歩も登録しない。月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとは、ホーム集計をまだ取得していなくても登録しない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その散歩を再送しない。
+
         '
       requestBody:
         required: true
@@ -1985,7 +2141,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          $ref: '#/components/responses/AccountDeletionInProgress'
+          $ref: '#/components/responses/WalkWriteConflict'
         '500':
           $ref: '#/components/responses/InternalServerError'
       x-amazon-apigateway-integration:
@@ -3217,6 +3373,60 @@ components:
         Access-Control-Allow-Methods:
           schema:
             type: string
+    WalkingDistanceConflict:
+      description: アカウント削除の処理中か、先週の勝敗が確定したあとで前週の歩行距離を受け付けない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            deletionInProgress:
+              summary: アカウント削除の処理中
+              value:
+                code: ACCOUNT_DELETION_IN_PROGRESS
+                message: アカウントを削除しています。しばらくしてから再度お試しください。
+            weeklyResultClosed:
+              summary: 先週の勝敗が確定したあとで前週の日付を受け付けない
+              value:
+                code: WEEKLY_RESULT_CLOSED
+                message: 先週の距離は確定のあとでは登録も上書きもできません。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
+    WalkWriteConflict:
+      description: アカウント削除の処理中か、先週の勝敗が確定したあとで前週の散歩を受け付けない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            deletionInProgress:
+              summary: アカウント削除の処理中
+              value:
+                code: ACCOUNT_DELETION_IN_PROGRESS
+                message: アカウントを削除しています。しばらくしてから再度お試しください。
+            weeklyResultClosed:
+              summary: 先週の勝敗が確定したあとで前週の散歩を受け付けない
+              value:
+                code: WEEKLY_RESULT_CLOSED
+                message: 先週の距離は確定のあとでは登録も上書きもできません。
+      headers:
+        Access-Control-Allow-Origin:
+          schema:
+            type: string
+        Access-Control-Allow-Headers:
+          schema:
+            type: string
+        Access-Control-Allow-Methods:
+          schema:
+            type: string
     AccountDeletionInProgress:
       description: アカウント削除の処理中なので、本人データの書き込みを受け付けない
       content:
@@ -3655,6 +3865,44 @@ components:
           format: date
         weight_kg:
           type: number
+        updated_at:
+          type: string
+          format: date-time
+    WalkingDistanceInput:
+      type: object
+      required:
+      - distance_km
+      - source
+      properties:
+        distance_km:
+          type: number
+          minimum: 0
+          maximum: 200
+          multipleOf: 0.1
+          description: その日の歩行距離（km）。0.1km 単位。
+        source:
+          type: string
+          enum:
+          - healthkit
+          description: healthkit はヘルスケアの自動取り込み。
+    WalkingDistance:
+      type: object
+      required:
+      - recorded_date
+      - distance_km
+      - source
+      - updated_at
+      properties:
+        recorded_date:
+          type: string
+          format: date
+        distance_km:
+          type: number
+          multipleOf: 0.1
+        source:
+          type: string
+          enum:
+          - healthkit
         updated_at:
           type: string
           format: date-time

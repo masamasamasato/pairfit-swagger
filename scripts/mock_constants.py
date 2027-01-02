@@ -31,9 +31,25 @@ STARTUP_POLL_LIMIT = 50
 # curl 1回のタイムアウト（秒）
 CURL_TIMEOUT_SECONDS = 10
 # 動作確認の対象となるAPIの数（件）
-EXPECTED_API_COUNT = 24
+EXPECTED_API_COUNT = 25
 
 # 起動引数が不正なときの終了コード
 ARGUMENT_ERROR_CODE = 2
 # 成功ステータス
 HTTP_OK = 200
+# 歩行距離の記録日として受け付ける、日本時間の今日から見た過去日数の上限（日）
+WALKING_DISTANCE_MAX_PAST_DAYS = 7
+# 歩行距離の記録日が受け付ける形式。YYYY-MM-DD 以外は 400 にする
+WALKING_DATE_PATTERN = r"\d{4}-\d{2}-\d{2}"
+# 記録日の暦日を決める時間帯
+JAPAN_TIMEZONE = "Asia/Tokyo"
+# 週の勝敗を最終確定する時刻（時）。月曜 12:00（日本時間）
+WEEKLY_RESULT_CUTOFF_HOUR = 12
+# 週の勝敗を最終確定する時刻（分）
+WEEKLY_RESULT_CUTOFF_MINUTE = 0
+# 1週間の日数（日）
+DAYS_PER_WEEK = 7
+# 競合のステータス
+HTTP_CONFLICT = 409
+# 歩行距離の取り込み元。手入力は受け付けない
+WALKING_SOURCE_HEALTHKIT = "healthkit"

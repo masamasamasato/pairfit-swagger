@@ -452,6 +452,54 @@ def main() -> int:
     else:
         ok("DELETE /v1/account: APPLE_REVOKE_FAILED の example に receipt がない")
 
+    walking_distance = spec["components"]["schemas"]["WalkingDistanceInput"]["properties"]["distance_km"]
+    if walking_distance.get("multipleOf") != 0.1:
+        ng("PUT /v1/walking-distances/{recorded_date}: distance_km が 0.1km 単位ではない")
+    else:
+        ok("PUT /v1/walking-distances/{recorded_date}: distance_km は 0.1km 単位")
+    walking_operation = spec["paths"]["/v1/walking-distances/{recorded_date}"]["put"]
+    walking_description = walking_operation.get("description") or ""
+    walking_date = next(
+        parameter for parameter in walking_operation["parameters"] if parameter.get("name") == "recorded_date"
+    )
+    walking_date_description = walking_date.get("description") or ""
+    walking_examples = walking_operation["responses"]["400"]["content"]["application/json"].get("examples") or {}
+    if "日本時間の暦日" not in walking_description or "日本時間の暦日" not in walking_date_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: recorded_date が日本時間の暦日だと書かれていない")
+    elif "WALKING_DISTANCE_MAX_PAST_DAYS" not in walking_description or "WALKING_DISTANCE_MAX_PAST_DAYS" not in walking_date_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 過去日数の上限が定数で書かれていない")
+    elif "iPhone と Apple Watch の重複を除いた合計" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: iPhone と Apple Watch の重複除外がない")
+    elif "invalidDate" not in walking_examples:
+        ng("PUT /v1/walking-distances/{recorded_date}: 範囲外の記録日の 400 example がない")
+    elif "WEEKLY_RESULT_CUTOFF" not in walking_description or "月曜 12:00" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 最終確定が月曜 12:00 と定数 WEEKLY_RESULT_CUTOFF で書かれていない")
+    elif "締めの時刻は未確定" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 締め時刻が未確定のまま残っている")
+    elif "ペアのふたりとも" not in walking_description or "月曜の日付の距離" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: ふたりの月曜の距離で確定する記述がない")
+    elif "バッチは使わない" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: バッチを使わない記述がない")
+    elif "WEEKLY_RESULT_CLOSED" not in walking_description or "再送しない" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 確定後の拒否と iOS が再送しない記述がない")
+    elif "散歩の登録も受け付けない" not in walking_description or "オフライン" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 確定後の前週の散歩登録を拒否する記述がない")
+    elif "どちらかが送らなかった場合" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: どちらかが送らなかった場合は 12:00 に確定すると書かれていない")
+    elif "月曜に歩かず" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 12:00 の確定が、月曜に歩かなかった場合だけに狭まっている")
+    elif "manual" in walking_description or "手入力" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 手入力の記述が残っている")
+    elif "healthkit" not in walking_description or "散歩記録の距離だけで対決する" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: ヘルスケアだけを受け付け、許可しない人は散歩だけで対決する記述がない")
+    else:
+        source_enum = spec["components"]["schemas"]["WalkingDistanceInput"]["properties"]["source"].get("enum") or []
+        response_enum = spec["components"]["schemas"]["WalkingDistance"]["properties"]["source"].get("enum") or []
+        if source_enum != ["healthkit"] or response_enum != ["healthkit"]:
+            ng("PUT /v1/walking-distances/{recorded_date}: source が healthkit だけではない")
+        else:
+            ok("PUT /v1/walking-distances/{recorded_date}: 日本時間の暦日、過去日数の定数、Watch の重複除外、確定後の拒否、手入力なしがある")
+
     print("[6] BMI と体型ステージ（バックエンドの境界）")
     bounds = [0, 18.5, 20, 21.5, 23, 25, 27.5, 30, 32.5, 35]
 
