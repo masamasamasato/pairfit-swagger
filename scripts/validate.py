@@ -517,6 +517,8 @@ def main() -> int:
         ng("POST /v1/media/presigned-upload: expires_in_sec が 900 に固定されていない")
     elif "`completed` は、署名付き URL の期限前に受け付けた PUT が完了し得る待ちを過ぎ、記録したキーが S3 に残っていないことを確認したあとに返す" not in get_description:
         ng("GET /v1/account/deletion: completed を PUT の待ちと S3 の残存確認後に返す記述がない")
+    elif "保存した週ごとの結果" not in delete_description:
+        ng("DELETE /v1/account: 保存した週ごとの結果を削除する記述がない")
     else:
         ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
     revoke_example = (
