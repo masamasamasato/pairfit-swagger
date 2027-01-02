@@ -362,6 +362,8 @@ paths:
 
         プロフィール（ユーザー名・性別・身長・イメージカラー・居住エリア）とペア連携は残す。
 
+        先週の勝敗が確定したあとにリセットしても、確定時に保存した先週の距離と勝敗は変えない。
+
         '
       responses:
         '200':
@@ -590,9 +592,11 @@ paths:
 
         距離は、散歩記録と歩行距離のうち、同じ日は大きい方だけを使う。歩行距離はヘルスケアの自動取り込みだけである。ヘルスケアを許可しない人は、散歩記録の距離だけで対決する。
 
+        last_week は、確定時に保存した先週の距離と勝敗だけを返す。確定のあとに記録をリセットしても、散歩を削除しても、この保存した結果は変わらない。週は日本時間（Asia/Tokyo）の月曜から日曜とし、対象週の判定はこのタイムゾーンで行う。先週の勝敗は、次のどちらか早いほうで確定して保存する。ペアのふたりとも、日本時間のその月曜の日付の距離を 1 回でも送った時点。どちらかが送らなかった場合は、月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）に確定する。バッチは使わない。12:00 を過ぎてから最初にホーム集計を取得したときに、まだ保存していなければ確定して保存する。月曜の日付の距離は、その日付の歩行距離の登録、またはその日付の散歩の登録とする。確定の前に last_week を要求したときは `weekly_result` を null にし、距離は確定前の値を返す。このとき `lead.distance.leader` も null にする。クライアントは null を未確定として扱い、勝敗を表示しない。iOS は `weekly_result` が null のあいだ、勝ち負けのポップアップを出さない。`none` は確定のあとの勝敗なしであり、未確定とは区別する。勝敗なしのときと、同距離の `tie` のときも、`lead.distance.leader` を null にする。ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の登録と上書き、散歩の登録を受け付けない。オフラインで記録し、確定のあとで送る散歩も受け付けない。月曜 12:00 を過ぎたあとは、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら再送しない。受信時刻は保存しない。確定のあと届いた前週分の歩数・距離は入れない。先週の距離は、確定までに受け付けた値だけで計算する。週の途中でペアになった場合、週の途中で解除した場合、相手がアカウント削除した場合は、その週の勝敗なし。勝敗なしは `weekly_result` を `none` にする。`tie` は同距離のときだけ使う。`week`、`month`、`start` では `weekly_result` を null にする。先週の距離は、同じ日の散歩距離と歩行距離の大きい方を日ごとに合計する。週の勝ち負け表示は、この期間の自分とパートナーの距離を使う。
+
         '
       parameters:
-      - $ref: '#/components/parameters/Period'
+      - $ref: '#/components/parameters/HomePeriod'
       responses:
         '200':
           description: 取得成功
@@ -627,6 +631,7 @@ paths:
                   distance:
                     leader: me
                     diff_km: 2.6
+                weekly_result: null
                 weight_series:
                 - date: '2026-12-21'
                   me_change_kg: 0.0
@@ -712,6 +717,7 @@ paths:
                       distance:
                         leader: me
                         diff_km: 5.2
+                    weekly_result: null
                     weight_series:
                     - date: '2026-11-28'
                       me_change_kg: 0.0
@@ -772,6 +778,7 @@ paths:
                       distance:
                         leader: me
                         diff_km: 7.5
+                    weekly_result: null
                     weight_series:
                     - date: '2026-11-01'
                       me_change_kg: 0.0
@@ -803,6 +810,171 @@ paths:
                       next_checkpoint:
                         name: 横浜
                         remaining_km: 16.2
+                last_week:
+                  summary: 先週の確定距離
+                  value:
+                    period: last_week
+                    period_start_date: '2026-12-14'
+                    period_end_date: '2026-12-20'
+                    me:
+                      user_id: usr_01J8ZK3M9Q
+                      name: まさと
+                      gender: male
+                      color_code: '#3A668C'
+                      body_stage: 7
+                      weight_change_kg: -0.5
+                      distance_km: 10.1
+                    partner:
+                      user_id: usr_01J8ZK4P7B
+                      name: なな
+                      gender: female
+                      color_code: '#C25934'
+                      body_stage: 7
+                      weight_change_kg: -0.3
+                      distance_km: 11.4
+                    lead:
+                      weight:
+                        leader: me
+                        diff_kg: 0.2
+                      distance:
+                        leader: partner
+                        diff_km: 1.3
+                    weekly_result: partner
+                    weight_series:
+                    - date: '2026-12-14'
+                      me_change_kg: 0.0
+                      partner_change_kg: 0.0
+                    - date: '2026-12-20'
+                      me_change_kg: -0.5
+                      partner_change_kg: -0.3
+                    distance_series:
+                    - date: '2026-12-14'
+                      me_distance_km: 1.4
+                      partner_distance_km: 1.8
+                    - date: '2026-12-20'
+                      me_distance_km: 10.1
+                      partner_distance_km: 11.4
+                    travel_challenge:
+                      course_id: kanto
+                      course_name: 関東一周
+                      displayed: true
+                      total_distance_km: 520.0
+                      me_total_distance_km: 18.4
+                      partner_total_distance_km: 31.2
+                      distance_diff_km: 12.8
+                      next_checkpoint:
+                        name: 横浜
+                        remaining_km: 16.2
+                last_week_no_result:
+                  summary: 先週は勝敗なし
+                  value:
+                    period: last_week
+                    period_start_date: '2026-12-14'
+                    period_end_date: '2026-12-20'
+                    me:
+                      user_id: usr_01J8ZK3M9Q
+                      name: まさと
+                      gender: male
+                      color_code: '#3A668C'
+                      body_stage: 7
+                      weight_change_kg: -0.5
+                      distance_km: 10.1
+                    partner:
+                      user_id: usr_01J8ZK4P7B
+                      name: なな
+                      gender: female
+                      color_code: '#C25934'
+                      body_stage: 7
+                      weight_change_kg: -0.3
+                      distance_km: 11.4
+                    lead:
+                      weight:
+                        leader: me
+                        diff_kg: 0.2
+                      distance:
+                        leader: null
+                        diff_km: 1.3
+                    weekly_result: none
+                    weight_series:
+                    - date: '2026-12-14'
+                      me_change_kg: 0.0
+                      partner_change_kg: 0.0
+                    - date: '2026-12-20'
+                      me_change_kg: -0.5
+                      partner_change_kg: -0.3
+                    distance_series:
+                    - date: '2026-12-14'
+                      me_distance_km: 1.4
+                      partner_distance_km: 1.8
+                    - date: '2026-12-20'
+                      me_distance_km: 10.1
+                      partner_distance_km: 11.4
+                    travel_challenge:
+                      course_id: kanto
+                      course_name: 関東一周
+                      displayed: true
+                      total_distance_km: 520.0
+                      me_total_distance_km: 18.4
+                      partner_total_distance_km: 31.2
+                      distance_diff_km: 12.8
+                      next_checkpoint:
+                        name: 横浜
+                        remaining_km: 16.2
+                last_week_pending:
+                  summary: 先週はまだ確定していない
+                  value:
+                    period: last_week
+                    period_start_date: '2026-12-14'
+                    period_end_date: '2026-12-20'
+                    me:
+                      user_id: usr_01J8ZK3M9Q
+                      name: まさと
+                      gender: male
+                      color_code: '#3A668C'
+                      body_stage: 7
+                      weight_change_kg: -0.5
+                      distance_km: 10.1
+                    partner:
+                      user_id: usr_01J8ZK4P7B
+                      name: なな
+                      gender: female
+                      color_code: '#C25934'
+                      body_stage: 7
+                      weight_change_kg: -0.3
+                      distance_km: 11.4
+                    lead:
+                      weight:
+                        leader: me
+                        diff_kg: 0.2
+                      distance:
+                        leader: null
+                        diff_km: 1.3
+                    weekly_result: null
+                    weight_series:
+                    - date: '2026-12-14'
+                      me_change_kg: 0.0
+                      partner_change_kg: 0.0
+                    - date: '2026-12-20'
+                      me_change_kg: -0.5
+                      partner_change_kg: -0.3
+                    distance_series:
+                    - date: '2026-12-14'
+                      me_distance_km: 1.4
+                      partner_distance_km: 1.8
+                    - date: '2026-12-20'
+                      me_distance_km: 10.1
+                      partner_distance_km: 11.4
+                    travel_challenge:
+                      course_id: kanto
+                      course_name: 関東一周
+                      displayed: true
+                      total_distance_km: 520.0
+                      me_total_distance_km: 18.4
+                      partner_total_distance_km: 31.2
+                      distance_diff_km: 12.8
+                      next_checkpoint:
+                        name: 横浜
+                        remaining_km: 16.2
         '400':
           description: 期間の指定が不正
           content:
@@ -811,7 +983,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 code: INVALID_PERIOD
-                message: period は week、month、start のいずれかを指定してください。
+                message: period は week、month、start、last_week のいずれかを指定してください。
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -830,9 +1002,9 @@ paths:
 
         `recorded_date` は日本時間の暦日である。日本時間の今日より後の日付と、定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は 400 を返す。
 
-        先週の勝敗は、次のどちらか早いほうで確定して保存する。ペアのふたりとも、日本時間のその月曜の日付の距離を 1 回でも送った時点。どちらかが送らなかった場合は、月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）に確定する。バッチは使わない。12:00 を過ぎてから最初にホーム集計を取得したときに、まだ保存していなければ確定して保存する。月曜の日付の距離は、その日付の歩行距離の登録、またはその日付の散歩の登録とする。週と確定の判定は日本時間（Asia/Tokyo）で行う。
+        確定の条件は、ホーム集計の last_week に書いたものだけを使う。
 
-        ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の新規登録も上書きも受け付けない。同じ日付の散歩の登録も受け付けない。オフラインで記録し、確定のあとで送る散歩も受け付けない。月曜 12:00 を過ぎたあとは、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付の歩行距離も、その散歩も再送しない。受信時刻は保存しない。先週の距離は、確定までに受け付けた値だけで決まる。
+        ある週の勝敗が確定したあとは、その週の月曜から日曜までの日付について、歩行距離の新規登録も上書きも受け付けない。同じ日付の散歩の登録も受け付けない。オフラインで記録し、確定のあとで送る散歩も受け付けない。確定のあと、ホーム集計をまだ取得していなくても受け付けない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その日付の歩行距離も、その散歩も再送しない。受信時刻は保存しない。先週の距離は、確定までに受け付けた値だけで決まる。
 
         ヘルスケアの距離は、iPhone と Apple Watch の重複を除いた合計を使う。
 
@@ -844,7 +1016,7 @@ paths:
         schema:
           type: string
           format: date
-        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。その日付の週の勝敗が確定したあと、または月曜 12:00（定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとも受け付けない。
+        description: 記録日。日本時間の暦日で、`YYYY-MM-DD`。日本時間の今日より後、または定数 `WALKING_DISTANCE_MAX_PAST_DAYS`（7）日より古い日付は受け付けない。確定の条件は、ホーム集計の last_week に書いたものだけを使う。その日付の週の勝敗が確定したあとは受け付けない。
       requestBody:
         required: true
         content:
@@ -1091,7 +1263,7 @@ paths:
 
         散歩中に登録したスポットは spot_ids で紐づける。
 
-        `started_at` の日本時間の日付が属する週の勝敗が確定したあとは、その散歩を登録しない。オフラインで記録し、確定のあとで送る散歩も登録しない。月曜 12:00（日本時間、定数 `WEEKLY_RESULT_CUTOFF`）を過ぎたあとは、ホーム集計をまだ取得していなくても登録しない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その散歩を再送しない。
+        `started_at` の日本時間の日付が属する週の勝敗が確定したあとは、その散歩を登録しない。オフラインで記録し、確定のあとで送る散歩も登録しない。確定の条件は、ホーム集計の last_week に書いたものだけを使う。確定のあと、ホーム集計をまだ取得していなくても登録しない。このときは 409 `WEEKLY_RESULT_CLOSED` を返す。iOS はこの応答を受けたら、その散歩を再送しない。
 
         '
       requestBody:
@@ -1229,7 +1401,7 @@ paths:
       - 散歩セッション
       operationId: deleteWalk
       summary: 散歩記録削除
-      description: 指定した散歩記録を削除し、旅チャレンジの累計距離からその散歩の距離を差し引く。
+      description: 指定した散歩記録を削除し、旅チャレンジの累計距離からその散歩の距離を差し引く。先週の勝敗が確定したあとに削除しても、確定時に保存した先週の距離と勝敗は変えない。
       parameters:
       - $ref: '#/components/parameters/WalkId'
       responses:
@@ -1781,6 +1953,20 @@ components:
         - start
         default: week
       example: week
+    HomePeriod:
+      name: period
+      in: query
+      required: false
+      description: ホーム集計の期間。week 先週比 / month 先月比 / start スタート比 / last_week 先週の確定距離。省略時は week。last_week の確定の条件は、ホーム集計の last_week に書いたものだけを使う。
+      schema:
+        type: string
+        enum:
+        - week
+        - month
+        - start
+        - last_week
+        default: week
+      example: week
     WalkId:
       name: walk_id
       in: path
@@ -2182,7 +2368,7 @@ components:
           description: 期間開始時点からの体重変化（kg）。減少はマイナス。期間内に記録がなければ null。
         distance_km:
           type: number
-          description: 期間内の実測散歩距離の合計（km）
+          description: 期間内の距離の合計（km）。同じ日の散歩距離と歩行距離の大きい方を日ごとに合計する。
     Leader:
       type: string
       enum:
@@ -2190,6 +2376,16 @@ components:
       - partner
       - tie
       description: リードしている側
+    WeeklyResult:
+      type: string
+      nullable: true
+      enum:
+      - me
+      - partner
+      - tie
+      - none
+      - null
+      description: 先週の勝敗。me と partner は勝者、tie は同距離、none は勝敗なし。week、month、start では null。last_week で確定の前も null とし、未確定を表す。
     HomeSummary:
       type: object
       description: S-01 ホーム画面の集計。生体重・BMI は含めない。
@@ -2200,6 +2396,7 @@ components:
       - lead
       - weight_series
       - distance_series
+      - weekly_result
       properties:
         period:
           type: string
@@ -2207,6 +2404,7 @@ components:
           - week
           - month
           - start
+          - last_week
         period_start_date:
           type: string
           format: date
@@ -2236,9 +2434,20 @@ components:
               description: 距離のリード差（より歩いた方がリード）
               properties:
                 leader:
-                  $ref: '#/components/schemas/Leader'
+                  type: string
+                  nullable: true
+                  enum:
+                  - me
+                  - partner
+                  - tie
+                  - null
+                  description: 距離のリード。last_week で weekly_result が none、null、tie のときは null。
                 diff_km:
                   type: number
+        weekly_result:
+          allOf:
+          - $ref: '#/components/schemas/WeeklyResult'
+          description: last_week の勝敗。勝敗なしは none。tie は同距離。week、month、start では null。last_week で確定の前も null。
         weight_series:
           type: array
           description: 体重変化の2本折れ線グラフ用データ（期間開始時点からの差分）

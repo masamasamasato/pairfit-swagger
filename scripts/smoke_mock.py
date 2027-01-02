@@ -111,7 +111,7 @@ def run_checks():
                 assert aws_template == home_summary_response_template(operation)
                 examples = home_period_examples(operation)
                 assert actual == examples["week"]
-                for period_name in ("month", "start"):
+                for period_name in ("month", "start", "last_week"):
                     assert json.loads(to_mock_json(examples[period_name])) == examples[period_name]
                     assert examples[period_name]["period"] == period_name
             else:
@@ -339,7 +339,7 @@ def run_checks():
 
     home = spec["paths"]["/v1/home/summary"]["get"]["responses"]["200"]["content"]["application/json"]
     me_stage = spec["paths"]["/v1/me"]["get"]["responses"]["200"]["content"]["application/json"]["example"]["body_stage"]
-    for period in ("week", "month", "start"):
+    for period in ("week", "month", "start", "last_week"):
         status, body = request("GET", f"/v1/home/summary?period={period}", LIST_AUTH_HEADERS)
         assert status == 200, f"GET /v1/home/summary?period={period}: ステータス {status}、本文 {body}"
         actual = json.loads(body)
@@ -352,8 +352,26 @@ def run_checks():
         print(f"ケース{case_number}：GET /v1/home/summary?period={period} のとき、期間と体型ステージが example と一致することを確認する")
         case_number += 1
 
-    invalid_period = spec["paths"]["/v1/home/summary"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
-    for path in ("/v1/home/summary?period=foo", "/v1/weights?period=foo"):
+    for example_name in ("last_week_no_result", "last_week_pending"):
+        expected = home["x-period-examples"][example_name]["value"]
+        status, body = request(
+            "GET",
+            "/v1/home/summary?period=last_week",
+            LIST_AUTH_HEADERS + [f"Prefer: code=200, example={example_name}"],
+        )
+        assert status == 200, f"GET /v1/home/summary example={example_name}: ステータス {status}、本文 {body}"
+        actual = json.loads(body)
+        assert actual == expected, f"GET /v1/home/summary example={example_name}: JSONが example と異なります: {body}"
+        print(f"ケース{case_number}：GET /v1/home/summary で example={example_name} を指定するとき、その example を返すことを確認する")
+        case_number += 1
+
+    invalid_home_period = spec["paths"]["/v1/home/summary"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
+    invalid_weight_period = spec["paths"]["/v1/weights"]["get"]["responses"]["400"]["content"]["application/json"]["example"]
+    for path, invalid_period in (
+        ("/v1/home/summary?period=foo", invalid_home_period),
+        ("/v1/weights?period=foo", invalid_weight_period),
+        ("/v1/weights?period=last_week", invalid_weight_period),
+    ):
         status, body = request("GET", path, LIST_AUTH_HEADERS)
         assert status == 400, f"GET {path}: ステータス {status}、期待値 400、本文 {body}"
         assert json.loads(body) == invalid_period, f"GET {path}: JSONが INVALID_PERIOD の example と異なります: {body}"

@@ -26,6 +26,7 @@ from openapi_spec_validator import OpenAPIV30SpecValidator
 from openapi_spec_validator.readers import read_from_filename
 
 from build_apigw_mock import (
+    HOME_PERIOD_REQUEST_TEMPLATE,
     PERIOD_REQUEST_TEMPLATE,
     home_period_examples,
     home_summary_response_template,
@@ -191,7 +192,12 @@ def main() -> int:
                 continue
             request_template = integ["requestTemplates"]["application/json"]
             if operation_uses_period(operation):
-                if request_template != PERIOD_REQUEST_TEMPLATE:
+                expected_period_template = (
+                    HOME_PERIOD_REQUEST_TEMPLATE
+                    if path == "/v1/home/summary"
+                    else PERIOD_REQUEST_TEMPLATE
+                )
+                if request_template != expected_period_template:
                     ng(f"{label}: 不正な period を 400 にする requestTemplates がない")
                     continue
                 period_error = (integ.get("responses") or {}).get("400") or {}
@@ -232,7 +238,7 @@ def main() -> int:
                     continue
                 examples = home_period_examples(operation)
                 branch_error = None
-                for period_name in ("week", "month", "start"):
+                for period_name in ("week", "month", "start", "last_week"):
                     period_example = examples.get(period_name)
                     try:
                         parsed_period = json.loads(to_mock_json(period_example))
@@ -317,10 +323,79 @@ def main() -> int:
             if list_errors:
                 ng(f"GET /v1/home/summary period={period}: example がスキーマに合わない: {list_errors[:3]}")
     periods = {example.get("period") for example in home_examples if isinstance(example, dict)}
-    if periods != {"week", "month", "start"}:
-        ng(f"GET /v1/home/summary: 期間 example が week/month/start ではない {sorted(periods)}")
+    if periods != {"week", "month", "start", "last_week"}:
+        ng(f"GET /v1/home/summary: 期間 example が week/month/start/last_week ではない {sorted(periods)}")
     else:
-        ok("GET /v1/home/summary: week/month/start の example がある")
+        ok("GET /v1/home/summary: week/month/start/last_week の example がある")
+    home_description = spec["paths"]["/v1/home/summary"]["get"].get("description") or ""
+    home_period_description = spec["components"]["parameters"]["HomePeriod"].get("description") or ""
+    if "WEEKLY_RESULT_CUTOFF" not in home_description:
+        ng("GET /v1/home/summary: 最終確定の時刻が定数 WEEKLY_RESULT_CUTOFF で書かれていない")
+    elif "月曜 12:00" not in home_description:
+        ng("GET /v1/home/summary: 最終確定が月曜 12:00 だと書かれていない")
+    elif "締めの時刻は未確定" in home_description or "締めの時刻は未確定" in home_period_description:
+        ng("GET /v1/home/summary: 締め時刻が未確定のまま残っている")
+    elif "ホーム集計の last_week に書いたものだけを使う" not in home_period_description:
+        ng("GET /v1/home/summary: HomePeriod が確定の条件を last_week に参照していない")
+    elif "ペアのふたりとも" not in home_description or "月曜の日付の距離" not in home_description:
+        ng("GET /v1/home/summary: ふたりの月曜の距離で確定する記述がない")
+    elif "バッチは使わない" not in home_description:
+        ng("GET /v1/home/summary: バッチを使わない記述がない")
+    elif "最初にホーム集計を取得したとき" not in home_description:
+        ng("GET /v1/home/summary: 12:00 のあと最初の集計取得で確定して保存する記述がない")
+    elif "確定のあと届いた前週分の歩数・距離は入れない" not in home_description:
+        ng("GET /v1/home/summary: 確定のあと届いた前週分を入れない記述がない")
+    elif "週の途中でペアになった場合" not in home_description or "週の途中で解除した場合" not in home_description or "相手がアカウント削除した場合" not in home_description:
+        ng("GET /v1/home/summary: 週の途中のペア成立・解除・相手の削除で勝敗なしとする記述がない")
+    elif "その週の勝敗なし" not in home_description:
+        ng("GET /v1/home/summary: 勝敗なしの記述がない")
+    elif "weekly_result" not in home_description or "`none`" not in home_description:
+        ng("GET /v1/home/summary: 勝敗なしを weekly_result の none で返す記述がない")
+    elif "同じ日の散歩距離と歩行距離の大きい方を日ごとに合計する" not in home_description:
+        ng("GET /v1/home/summary: 先週の距離を日ごとの大きい方の合計とする記述がない")
+    elif "Asia/Tokyo" not in home_description:
+        ng("GET /v1/home/summary: last_week の判定タイムゾーンが書かれていない")
+    elif "確定の前に last_week を要求したときは `weekly_result` を null" not in home_description:
+        ng("GET /v1/home/summary: 確定前の未確定を weekly_result の null で返す記述がない")
+    elif "iOS は `weekly_result` が null のあいだ、勝ち負けのポップアップを出さない" not in home_description:
+        ng("GET /v1/home/summary: null のあいだ iOS がポップアップを出さない記述がない")
+    elif "WEEKLY_RESULT_CLOSED" not in home_description or "再送しない" not in home_description:
+        ng("GET /v1/home/summary: 確定後の拒否と iOS が再送しない記述がない")
+    elif "どちらかが送らなかった場合" not in home_description:
+        ng("GET /v1/home/summary: どちらかが送らなかった場合は 12:00 に確定すると書かれていない")
+    elif "月曜に歩かず" in home_description:
+        ng("GET /v1/home/summary: 12:00 の確定が、月曜に歩かなかった場合だけに狭まっている")
+    elif "確定時に保存した先週の距離と勝敗だけを返す" not in home_description:
+        ng("GET /v1/home/summary: last_week が確定時に保存した結果だけを返す記述がない")
+    elif "記録をリセットしても" not in home_description or "散歩を削除しても" not in home_description:
+        ng("GET /v1/home/summary: 確定後のリセットと散歩削除で結果が変わらない記述がない")
+    elif "lead.distance.leader" not in home_description or "tie" not in home_description:
+        ng("GET /v1/home/summary: none、null、tie のとき leader を null にする記述がない")
+    else:
+        last_week_example = (home_content.get("x-period-examples") or {}).get("last_week") or {}
+        last_week_value = last_week_example.get("value") if isinstance(last_week_example, dict) else None
+        no_result_example = (home_content.get("x-period-examples") or {}).get("last_week_no_result") or {}
+        no_result_value = no_result_example.get("value") if isinstance(no_result_example, dict) else None
+        pending_example = (home_content.get("x-period-examples") or {}).get("last_week_pending") or {}
+        pending_value = pending_example.get("value") if isinstance(pending_example, dict) else None
+        weekly_result_schema = spec["components"]["schemas"].get("WeeklyResult") or {}
+        home_required = spec["components"]["schemas"].get("HomeSummary", {}).get("required") or []
+        if not isinstance(last_week_value, dict) or last_week_value.get("weekly_result") not in {"me", "partner", "tie"}:
+            ng("GET /v1/home/summary: last_week の example に勝敗がない")
+        elif not isinstance(no_result_value, dict) or no_result_value.get("weekly_result") != "none":
+            ng("GET /v1/home/summary: 勝敗なしの example が weekly_result none ではない")
+        elif ((no_result_value.get("lead") or {}).get("distance") or {}).get("leader") is not None:
+            ng("GET /v1/home/summary: 勝敗なしの example の lead.distance.leader が null ではない")
+        elif not isinstance(pending_value, dict) or pending_value.get("weekly_result") is not None or pending_value.get("period") != "last_week":
+            ng("GET /v1/home/summary: 確定前の example が weekly_result null ではない")
+        elif ((pending_value.get("lead") or {}).get("distance") or {}).get("leader") is not None:
+            ng("GET /v1/home/summary: 確定前の example の lead.distance.leader が null ではない")
+        elif "none" not in (weekly_result_schema.get("enum") or []):
+            ng("GET /v1/home/summary: WeeklyResult に none がない")
+        elif "weekly_result" not in home_required:
+            ng("GET /v1/home/summary: weekly_result が HomeSummary の必須項目ではない")
+        else:
+            ok("GET /v1/home/summary: 先週の確定条件が、月曜 12:00 と勝敗なしの場合を含めて書かれている")
 
     print("[5b] アカウント削除の receipt と Apple 取り消し失敗")
     delete_description = spec["paths"]["/v1/account"]["delete"]["description"]
@@ -472,22 +547,14 @@ def main() -> int:
         ng("PUT /v1/walking-distances/{recorded_date}: iPhone と Apple Watch の重複除外がない")
     elif "invalidDate" not in walking_examples:
         ng("PUT /v1/walking-distances/{recorded_date}: 範囲外の記録日の 400 example がない")
-    elif "WEEKLY_RESULT_CUTOFF" not in walking_description or "月曜 12:00" not in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: 最終確定が月曜 12:00 と定数 WEEKLY_RESULT_CUTOFF で書かれていない")
-    elif "締めの時刻は未確定" in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: 締め時刻が未確定のまま残っている")
-    elif "ペアのふたりとも" not in walking_description or "月曜の日付の距離" not in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: ふたりの月曜の距離で確定する記述がない")
-    elif "バッチは使わない" not in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: バッチを使わない記述がない")
+    elif "ホーム集計の last_week に書いたものだけを使う" not in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 確定の条件をホーム集計の last_week に参照していない")
+    elif "どちらかが送らなかった場合" in walking_description:
+        ng("PUT /v1/walking-distances/{recorded_date}: 確定ルールの説明がホーム集計以外にもある")
     elif "WEEKLY_RESULT_CLOSED" not in walking_description or "再送しない" not in walking_description:
         ng("PUT /v1/walking-distances/{recorded_date}: 確定後の拒否と iOS が再送しない記述がない")
     elif "散歩の登録も受け付けない" not in walking_description or "オフライン" not in walking_description:
         ng("PUT /v1/walking-distances/{recorded_date}: 確定後の前週の散歩登録を拒否する記述がない")
-    elif "どちらかが送らなかった場合" not in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: どちらかが送らなかった場合は 12:00 に確定すると書かれていない")
-    elif "月曜に歩かず" in walking_description:
-        ng("PUT /v1/walking-distances/{recorded_date}: 12:00 の確定が、月曜に歩かなかった場合だけに狭まっている")
     elif "manual" in walking_description or "手入力" in walking_description:
         ng("PUT /v1/walking-distances/{recorded_date}: 手入力の記述が残っている")
     elif "healthkit" not in walking_description or "散歩記録の距離だけで対決する" not in walking_description:

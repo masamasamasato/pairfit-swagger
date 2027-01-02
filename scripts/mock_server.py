@@ -81,6 +81,7 @@ def authorization_is_deleted_account(header: str) -> bool:
 
 
 VALID_PERIODS = {"week", "month", "start"}
+VALID_HOME_PERIODS = {"week", "month", "start", "last_week"}
 DELETION_SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 INVALID_REQUEST = {"code": "INVALID_REQUEST", "message": "入力内容を確認してください。"}
 KNOWN_DELETION_RECEIPT = (
@@ -115,17 +116,26 @@ def request_is_authorized(operation: dict, headers) -> bool:
 def operation_uses_period(operation: dict) -> bool:
     for parameter in operation.get("parameters") or []:
         ref = parameter.get("$ref", "")
-        if ref.endswith("/Period") or parameter.get("name") == "period":
+        if ref.endswith("/Period") or ref.endswith("/HomePeriod") or parameter.get("name") == "period":
+            return True
+    return False
+
+
+def operation_uses_home_period(operation: dict) -> bool:
+    for parameter in operation.get("parameters") or []:
+        ref = parameter.get("$ref", "")
+        if ref.endswith("/HomePeriod"):
             return True
     return False
 
 
 def invalid_period_error(operation: dict, request_target: str):
-    """period が week / month / start 以外なら、仕様どおり 400 の example を返す。"""
+    """period が許可された値以外なら、仕様どおり 400 の example を返す。"""
     if not operation_uses_period(operation):
         return None
     periods = parse_qs(urlsplit(request_target).query).get("period")
-    if not periods or periods[0] in VALID_PERIODS:
+    allowed = VALID_HOME_PERIODS if operation_uses_home_period(operation) else VALID_PERIODS
+    if not periods or periods[0] in allowed:
         return None
     response = (operation.get("responses") or {}).get("400")
     return response_example(response) if response else {
@@ -332,6 +342,8 @@ class MockHandler(BaseHTTPRequestHandler):
         if not request_is_authorized(operation, self.headers):
             return self.send_json(HTTP_UNAUTHORIZED, UNAUTHORIZED)
 
+        length = int(self.headers.get("Content-Length") or 0)
+        raw_body = self.rfile.read(length) if length > 0 else b""
         prefer = self.headers.get("Prefer", "")
         match = re.search(r"(?:^|,)\s*code\s*=\s*(\d+)", prefer)
         if not match:
@@ -341,8 +353,6 @@ class MockHandler(BaseHTTPRequestHandler):
             walking_date_error = invalid_walking_date_error(operation, request_path)
             if walking_date_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, walking_date_error)
-            length = int(self.headers.get("Content-Length") or 0)
-            raw_body = self.rfile.read(length) if length > 0 else b""
             walking_source_error = invalid_walking_source_error(operation, raw_body)
             if walking_source_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, walking_source_error)
@@ -371,12 +381,16 @@ class MockHandler(BaseHTTPRequestHandler):
         example_name = example_match.group(1)
         content = (resolve_response(response).get("content") or {}).get("application/json") or {}
         map_examples = content.get("examples") or {}
-        if example_name not in map_examples:
+        period_examples = content.get("x-period-examples") or {}
+        chosen = map_examples.get(example_name)
+        if chosen is None:
+            chosen = period_examples.get(example_name)
+        if not isinstance(chosen, dict) or "value" not in chosen:
             return self.send_json(
                 HTTP_BAD_REQUEST,
                 {"code": "INVALID_REQUEST", "message": f"このAPIの {code} には {example_name} の例が定義されていません。"},
             )
-        example = map_examples[example_name]["value"]
+        example = chosen["value"]
         self.remember_accepted_deletion_key(operation, int(code), example)
         return self.send_json(int(code), example)
 
