@@ -519,6 +519,8 @@ def main() -> int:
         ng("GET /v1/account/deletion: completed を PUT の待ちと S3 の残存確認後に返す記述がない")
     elif "保存した週ごとの結果" not in delete_description:
         ng("DELETE /v1/account: 保存した週ごとの結果を削除する記述がない")
+    elif "退会した人が含まれる週ごとの結果は、パートナー側に保存されたものも削除する" not in delete_description:
+        ng("DELETE /v1/account: パートナー側に保存された週ごとの結果も削除する記述がない")
     else:
         ok("アカウント削除: receipt は 202 だけ、不正 receipt は 401、取り消し再失敗は 500")
     revoke_example = (
