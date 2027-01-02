@@ -33,6 +33,9 @@ from mock_constants import (
     MOCK_HOST,
     MOCK_PORT,
     ROUTE_PROBE_ADDRESS,
+    WALKING_DATE_PATTERN,
+    WALKING_DISTANCE_MAX_PAST_DAYS,
+    WALKING_SOURCE_HEALTHKIT,
     WEEKLY_RESULT_CUTOFF_HOUR,
     WEEKLY_RESULT_CUTOFF_MINUTE,
 )
@@ -126,6 +129,25 @@ def operation_uses_home_period(operation: dict) -> bool:
     return False
 
 
+def invalid_period_error(operation: dict, request_target: str):
+    """period が許可された値以外なら、仕様どおり 400 の example を返す。"""
+    if not operation_uses_period(operation):
+        return None
+    periods = parse_qs(urlsplit(request_target).query).get("period")
+    allowed = VALID_HOME_PERIODS if operation_uses_home_period(operation) else VALID_PERIODS
+    if not periods or periods[0] in allowed:
+        return None
+    response = (operation.get("responses") or {}).get("400")
+    return response_example(response) if response else {
+        "code": "INVALID_PERIOD",
+        "message": "period は week、month、start のいずれかを指定してください。",
+    }
+
+
+def japan_today() -> date:
+    return datetime.now(ZoneInfo(JAPAN_TIMEZONE)).date()
+
+
 def japan_now() -> datetime:
     return datetime.now(ZoneInfo(JAPAN_TIMEZONE))
 
@@ -145,8 +167,32 @@ def weekly_result_closed(recorded: date, now: datetime) -> bool:
     return now >= cutoff
 
 
+def closed_walking_week_error(operation: dict, request_path: str):
+    """最終確定のあとで前週の歩行距離なら、仕様どおり 409 の example を返す。"""
+    if operation.get("operationId") != "saveWalkingDistance":
+        return None
+    matched = re.fullmatch(r"/v1/walking-distances/([^/]+)", request_path)
+    if matched is None or re.fullmatch(WALKING_DATE_PATTERN, matched.group(1)) is None:
+        return None
+    try:
+        recorded = date.fromisoformat(matched.group(1))
+    except ValueError:
+        return None
+    if not weekly_result_closed(recorded, japan_now()):
+        return None
+    response = (operation.get("responses") or {}).get("409")
+    content = ((resolve_response(response) if response else {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("weeklyResultClosed") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "WEEKLY_RESULT_CLOSED",
+        "message": "先週の距離は確定のあとでは登録も上書きもできません。",
+    }
+
+
 def closed_walk_error(operation: dict, raw_body: bytes):
-    """最終確定のあとで前週の散歩なら、仕様どおり 409 の example を返す。"""
+    """最終確定のあとで前週の散歩なら、仕様どおり 409 の example を返す。オフラインからの後送りも含む。"""
     if operation.get("operationId") != "createWalk" or not raw_body:
         return None
     try:
@@ -176,18 +222,55 @@ def closed_walk_error(operation: dict, raw_body: bytes):
     }
 
 
-def invalid_period_error(operation: dict, request_target: str):
-    """period が許可された値以外なら、仕様どおり 400 の example を返す。"""
-    if not operation_uses_period(operation):
+def invalid_walking_source_error(operation: dict, raw_body: bytes):
+    """歩行距離の source が healthkit 以外なら、仕様どおり 400 の example を返す。"""
+    if operation.get("operationId") != "saveWalkingDistance" or not raw_body:
         return None
-    periods = parse_qs(urlsplit(request_target).query).get("period")
-    allowed = VALID_HOME_PERIODS if operation_uses_home_period(operation) else VALID_PERIODS
-    if not periods or periods[0] in allowed:
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or "source" not in payload:
+        return None
+    if payload.get("source") == WALKING_SOURCE_HEALTHKIT:
         return None
     response = (operation.get("responses") or {}).get("400")
-    return response_example(response) if response else {
-        "code": "INVALID_PERIOD",
-        "message": "period は week、month、start のいずれかを指定してください。",
+    content = ((response or {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("invalidRequest") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "INVALID_REQUEST",
+        "message": "入力内容を確認してください。",
+    }
+
+
+def invalid_walking_date_error(operation: dict, request_path: str):
+    """歩行距離の記録日が日本時間の範囲外なら、仕様どおり 400 の example を返す。"""
+    if operation.get("operationId") != "saveWalkingDistance":
+        return None
+    matched = re.fullmatch(r"/v1/walking-distances/([^/]+)", request_path)
+    if matched is None:
+        return None
+    recorded_text = matched.group(1)
+    recorded = None
+    if re.fullmatch(WALKING_DATE_PATTERN, recorded_text) is not None:
+        try:
+            recorded = date.fromisoformat(recorded_text)
+        except ValueError:
+            recorded = None
+    today = japan_today()
+    oldest = today - timedelta(days=WALKING_DISTANCE_MAX_PAST_DAYS)
+    if recorded is not None and oldest <= recorded <= today:
+        return None
+    response = (operation.get("responses") or {}).get("400")
+    content = ((response or {}).get("content") or {}).get("application/json") or {}
+    named = (content.get("examples") or {}).get("invalidDate") or {}
+    if isinstance(named.get("value"), dict):
+        return named["value"]
+    return {
+        "code": "INVALID_REQUEST",
+        "message": "記録日は日本時間の今日から過去7日までの暦日にしてください。",
     }
 
 
@@ -267,9 +350,18 @@ class MockHandler(BaseHTTPRequestHandler):
             period_error = invalid_period_error(operation, self.path)
             if period_error is not None:
                 return self.send_json(HTTP_BAD_REQUEST, period_error)
-            closed_error = closed_walk_error(operation, raw_body)
-            if closed_error is not None:
-                return self.send_json(HTTP_CONFLICT, closed_error)
+            walking_date_error = invalid_walking_date_error(operation, request_path)
+            if walking_date_error is not None:
+                return self.send_json(HTTP_BAD_REQUEST, walking_date_error)
+            walking_source_error = invalid_walking_source_error(operation, raw_body)
+            if walking_source_error is not None:
+                return self.send_json(HTTP_BAD_REQUEST, walking_source_error)
+            closed_week_error = closed_walking_week_error(operation, request_path)
+            if closed_week_error is not None:
+                return self.send_json(HTTP_CONFLICT, closed_week_error)
+            closed_walk = closed_walk_error(operation, raw_body)
+            if closed_walk is not None:
+                return self.send_json(HTTP_CONFLICT, closed_walk)
             code, example = success_response(operation)
             self.remember_accepted_deletion_key(operation, int(code), example)
             return self.send_json(int(code), period_example(operation, self.path, example))

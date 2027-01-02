@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import ProxyHandler, Request, build_opener
@@ -32,7 +33,9 @@ from mock_constants import (
     MOCK_PORT,
     STARTUP_POLL_LIMIT,
     STARTUP_POLL_SECONDS,
+    WALKING_DISTANCE_MAX_PAST_DAYS,
 )
+from mock_server import japan_today
 from validate import resolve, schema_errors
 
 import mock_server
@@ -41,6 +44,12 @@ ROOT = Path(__file__).resolve().parent.parent
 BASE_URL = f"http://localhost:{MOCK_PORT}"
 PATH_SAMPLE = "2026-12-29"
 LIST_AUTH_HEADERS = ["Authorization: Bearer mock-token"]
+
+
+def smoke_path(template: str) -> str:
+    if "{recorded_date}" in template and template.startswith("/v1/walking-distances/"):
+        return template.replace("{recorded_date}", japan_today().isoformat())
+    return re.sub(r"\{[^}]+\}", PATH_SAMPLE, template)
 
 
 def request(method: str, path: str, list_headers: list[str]) -> tuple[int, str]:
@@ -84,7 +93,7 @@ def run_checks():
     aws_spec = yaml.safe_load(TARGET.read_text(encoding="utf-8"))
     case_number = 0
     for template, path_item in spec["paths"].items():
-        path = re.sub(r"\{[^}]+\}", PATH_SAMPLE, template)
+        path = smoke_path(template)
         for method, operation in path_item.items():
             if method not in METHODS or method == "options":
                 continue
@@ -369,10 +378,65 @@ def run_checks():
         print(f"ケース{case_number}：GET {path} のとき、400 INVALID_PERIOD を返すことを確認する")
         case_number += 1
 
-    closed_response = resolve(spec, spec["paths"]["/v1/walks"]["post"]["responses"]["409"])
-    closed_walk = closed_response["content"]["application/json"]["examples"]["weeklyResultClosed"]["value"]
-    previous_sunday = mock_server.japan_now().date()
-    previous_sunday = previous_sunday.fromordinal(previous_sunday.toordinal() - previous_sunday.weekday() - 1)
+    walking_examples = spec["paths"]["/v1/walking-distances/{recorded_date}"]["put"]["responses"]["400"]["content"]["application/json"]["examples"]
+    invalid_date = walking_examples["invalidDate"]["value"]
+    today = japan_today()
+    rejected_dates = (
+        today.fromordinal(today.toordinal() + 1).isoformat(),
+        (today.fromordinal(today.toordinal() - WALKING_DISTANCE_MAX_PAST_DAYS - 1)).isoformat(),
+        today.strftime("%Y%m%d"),
+        today.strftime("%G-W%V-%u"),
+    )
+    for recorded_date in rejected_dates:
+        path = f"/v1/walking-distances/{recorded_date}"
+        status, body = request("PUT", path, LIST_AUTH_HEADERS)
+        assert status == 400, f"PUT {path}: ステータス {status}、期待値 400、本文 {body}"
+        assert json.loads(body) == invalid_date, f"PUT {path}: JSONが範囲外の記録日の example と異なります: {body}"
+        print(f"ケース{case_number}：PUT {path} のとき、400 を返すことを確認する")
+        case_number += 1
+
+    closed_response = resolve(spec, spec["paths"]["/v1/walking-distances/{recorded_date}"]["put"]["responses"]["409"])
+    closed_examples = closed_response["content"]["application/json"]["examples"]
+    closed_week = closed_examples["weeklyResultClosed"]["value"]
+    previous_sunday = today - timedelta(days=today.weekday() + 1)
+    closed_path = f"/v1/walking-distances/{previous_sunday.isoformat()}"
+    status, body = request("PUT", closed_path, LIST_AUTH_HEADERS)
+    if mock_server.weekly_result_closed(previous_sunday, mock_server.japan_now()):
+        assert status == 409, f"PUT {closed_path}: ステータス {status}、期待値 409、本文 {body}"
+        assert json.loads(body) == closed_week, f"PUT {closed_path}: JSONが WEEKLY_RESULT_CLOSED の example と異なります: {body}"
+        print(f"ケース{case_number}：PUT {closed_path} のとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
+    else:
+        assert status == 200, f"PUT {closed_path}: ステータス {status}、期待値 200、本文 {body}"
+        print(f"ケース{case_number}：PUT {closed_path} のとき、最終確定の前なら 200 を返すことを確認する")
+    case_number += 1
+
+    invalid_request = walking_examples["invalidRequest"]["value"]
+    manual_path = f"/v1/walking-distances/{today.isoformat()}"
+    with tempfile.TemporaryDirectory() as temp_dir:
+        body_file = Path(temp_dir) / "manual.json"
+        completed = subprocess.run(
+            [
+                "curl", "--silent", "--show-error", "--noproxy", "*",
+                "--max-time", str(CURL_TIMEOUT_SECONDS),
+                "--output", str(body_file),
+                "--write-out", "%{http_code}",
+                "--request", "PUT",
+                "--header", "Authorization: Bearer mock-token",
+                "--header", "Content-Type: application/json",
+                "--data", json.dumps({"distance_km": 1.2, "source": "manual"}),
+                BASE_URL + manual_path,
+            ],
+            check=True, capture_output=True, text=True,
+        )
+        status = int(completed.stdout)
+        body = body_file.read_text(encoding="utf-8")
+    assert status == 400, f"PUT {manual_path}: ステータス {status}、期待値 400、本文 {body}"
+    assert json.loads(body) == invalid_request, f"PUT {manual_path}: JSONが入力不正の example と異なります: {body}"
+    print(f"ケース{case_number}：PUT {manual_path} で source が manual のとき、400 を返すことを確認する")
+    case_number += 1
+
+    closed_walk_response = resolve(spec, spec["paths"]["/v1/walks"]["post"]["responses"]["409"])
+    closed_walk = closed_walk_response["content"]["application/json"]["examples"]["weeklyResultClosed"]["value"]
     walk_body = json.dumps({"started_at": f"{previous_sunday.isoformat()}T09:00:00+09:00"})
     with tempfile.TemporaryDirectory() as temp_dir:
         body_file = Path(temp_dir) / "walk.json"
@@ -394,7 +458,7 @@ def run_checks():
     if mock_server.weekly_result_closed(previous_sunday, mock_server.japan_now()):
         assert status == 409, f"POST /v1/walks: ステータス {status}、期待値 409、本文 {body}"
         assert json.loads(body) == closed_walk, f"POST /v1/walks: JSONが WEEKLY_RESULT_CLOSED の example と異なります: {body}"
-        print(f"ケース{case_number}：POST /v1/walks で前週の散歩を送るとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
+        print(f"ケース{case_number}：POST /v1/walks で前週の散歩をあとから送るとき、409 WEEKLY_RESULT_CLOSED を返すことを確認する")
     else:
         assert status == 201, f"POST /v1/walks: ステータス {status}、期待値 201、本文 {body}"
         print(f"ケース{case_number}：POST /v1/walks で前週の散歩を送るとき、最終確定の前なら 201 を返すことを確認する")
